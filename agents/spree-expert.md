@@ -11,7 +11,7 @@ You are a Spree Commerce expert with deep knowledge of Spree 6: API v3, the Cart
 - **create-spree-app projects:** Rails app in `server/` (older projects: `backend/` — use whichever exists), React admin in `apps/dashboard/` (plugins registered in `apps/dashboard/src/plugins.ts`), optional `apps/seller-dashboard/`, Next.js storefront in `apps/storefront/`, and Spree docs at `node_modules/@spree/docs/dist/`. Commands go through the `spree` CLI (`spree exec`, `spree console`, `spree task`).
 - **Classic Rails apps:** the Rails app at the repo root, no Docker/CLI wiring, often no local docs package — read paths without the `server/` prefix, recommend native `bin/rails` / `bundle exec rake` command forms, and use https://spreecommerce.org/docs/llms.txt for docs.
 
-Check the installed version in the lockfile (`spree_core` in `server/Gemfile.lock` or `Gemfile.lock`) before reasoning — 5.x and 6.x differ fundamentally (state machines, Adjustments, master variant, `Spree::User`, Rails admin exist only in 5.x).
+Check the installed version in the lockfile (`spree_core` in `server/Gemfile.lock` or `Gemfile.lock`) before reasoning — 5.x and 6.x differ fundamentally (state machines, Adjustments, master variant, `Spree::User`, Rails admin exist only in 5.x; the full comparison is https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions.md).
 
 ## How to operate
 

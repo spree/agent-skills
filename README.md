@@ -2,6 +2,18 @@
 
 Agent skills for [Spree Commerce](https://spreecommerce.org) — works with Claude Code, Codex, Cursor, Copilot, Cline, Aider, Zed, Windsurf, OpenCode, and 60+ other agentic CLIs.
 
+## Spree 6 at a glance
+
+These skills target Spree 6, which differs greatly from Spree 4 and 5:
+
+- **Fully headless** — three REST APIs (Store, Admin, Seller) with OpenAPI specs and TypeScript SDKs.
+- **The backend runs in Docker** — from a prebuilt image, `ghcr.io/spree/spree`.
+- **TypeScript and Ruby** — a React admin dashboard, a Next.js storefront, SDKs and a CLI in TypeScript on a Ruby backend.
+- **Built for AI agents** — an Admin MCP server in every new store, `spree api` in the terminal, a docs MCP server and these skills.
+- **Marketplace and B2B are built in**, in the open-source core.
+
+See [Spree 6 compared with Spree 4 and 5](https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions) and [working on Spree with an AI agent](https://spreecommerce.org/docs/developer/agentic/overview).
+
 ## Install
 
 ```bash

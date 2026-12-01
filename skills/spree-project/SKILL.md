@@ -12,9 +12,13 @@ description: >-
 
 # Spree Commerce Project (Spree 6)
 
-Spree is a headless commerce engine: a Rails app (the `spree` gems) that serves the Store, Admin and Seller REST APIs, plus TypeScript apps you own (a React admin dashboard and a Next.js storefront). Customization happens *around* the engine — configuration, hooks, events, providers — not by forking it.
+Spree 6 is a headless commerce platform. The backend runs in Docker, from the prebuilt `ghcr.io/spree/spree` image, and serves the Store, Admin and Seller REST APIs. On top sit TypeScript apps you own: a React admin dashboard and a Next.js storefront, built on typed SDKs. Customization happens *around* the engine — configuration, hooks, events, providers — not by forking it.
 
-> Coming from Spree 5.x? Read the `spree-upgrade-5-to-6` skill first — cart/order split, no state machines, React dashboard, API v2 and `spree_admin` removed.
+- **TypeScript and Ruby.** A TypeScript developer can customize the dashboard, handle webhook events and build on the SDKs without writing Ruby. Ruby is for changing the backend itself (`server/`).
+- **Built for AI agents.** Every new store hosts an Admin MCP server (`spree-mcp`), `spree api` calls the Admin API from the terminal (`spree-cli`), and the docs ship with the project (below).
+- **Marketplace and B2B are built in** (`spree-marketplace`, `spree-b2b`).
+
+> **Spree 6 differs greatly from Spree 4 and 5.** Those were full-stack Rails applications; the Rails admin (`spree_admin`), the Rails storefront, API v2 and state machines are gone, and most older code and tutorials do not work. For what changed, read https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions.md. To upgrade a 5.x project, use the `spree-upgrade-5-to-6` skill.
 
 ## Detect the project flavor FIRST — it changes every command
 
@@ -23,7 +27,7 @@ Spree is a headless commerce engine: a Rails app (the `spree` gems) that serves 
 | `server/Gemfile` (or legacy `backend/Gemfile`) + `docker-compose.yml` + `package.json` with `@spree/cli` | **create-spree-app project** | `spree <cmd>` — the CLI routes into the Docker `web` container |
 | Rails app at the repo root (`config/application.rb`, `Gemfile` with `spree` gems), no `server/` | **classic Rails app** | Native from the app root: `bin/rails …`, `bundle exec rake …` |
 
-If `spree` isn't on PATH, use `npx spree …` / `pnpm exec spree …`. The CLI accepts both `server/` and the older `backend/` directory name.
+If `spree` isn't on PATH, use `pnpm exec spree …` or `npx @spree/cli …`. Never run `npx spree …`: outside a project that has `@spree/cli` installed, npx downloads the unrelated `spree` package from npm. The CLI accepts both `server/` and the older `backend/` directory name.
 
 | Task | Spree CLI | Classic Rails app |
 |---|---|---|
@@ -143,6 +147,7 @@ node_modules/@spree/docs/dist/
 ```
 
 - No local package (classic app)? Use https://spreecommerce.org/docs/llms.txt (index) or append `.md` to any docs URL.
+- What changed since Spree 4 and 5, by architecture and business feature: https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions.md (locally: `dist/developer/upgrades/spree-6-vs-older-versions.md`, when the installed docs have it).
 - The **Spree docs MCP server** (`https://spreecommerce.org/docs/mcp`) searches the latest published docs: `claude mcp add --transport http spree-docs https://spreecommerce.org/docs/mcp`.
 - Never use `docs/v5/` pages for a Spree 6 project.
 

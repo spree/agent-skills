@@ -2,7 +2,7 @@
 
 Host apps import **everything** from `@spree/dashboard` (it re-exports `@spree/dashboard-core` and `@spree/dashboard-ui`). Distributed plugins import from `@spree/dashboard-core` + `@spree/dashboard-ui` directly and never from `@spree/dashboard`. Treat anything not listed here as internal, and never deep-import `…/src/…` paths. Canonical lists: `packages/dashboard-core/src/index.ts`, `packages/dashboard-ui/src/index.ts`.
 
-Packages are `1.0.0-beta.x` (Developer Preview) — names can still move between releases; check the installed version's barrel when something doesn't resolve.
+The packages carry the Spree version (`6.0.x`). Anything not listed here can move or be renamed without a deprecation cycle; check the installed version's barrel when something doesn't resolve.
 
 ## `@spree/dashboard-core` — framework
 

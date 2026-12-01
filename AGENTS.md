@@ -12,7 +12,18 @@ If you're running in **any other tool**: read this file, then dive into the rele
 
 ## What Spree is
 
-Spree Commerce is an open-source, self-hosted, API-first commerce platform. The thing people choose it for is the ability to customize and extend it without forking. Architecture:
+Spree Commerce 6 is an open-source, self-hosted, headless commerce platform. People choose it because they can customize and extend it without forking.
+
+- **Fully headless.** Every feature is reached through three REST APIs under `/api/v3/` (Store, Admin, Seller), each with an OpenAPI spec and a TypeScript SDK. The backend renders no pages.
+- **The backend runs in Docker.** A project starts from the prebuilt image `ghcr.io/spree/spree`: pull it and run it, there is no backend to build first. `spree eject` switches to building from `server/` when backend code has to change.
+- **TypeScript and Ruby.** The backend is Ruby; the dashboard, storefront, SDKs and CLI are TypeScript. A TypeScript developer can customize the React dashboard, handle typed webhook events and build on the SDKs without writing Ruby.
+- **Built for AI agents.** Every new store hosts an Admin MCP server (`/api/v3/admin/mcp`; an older one adds it with `spree add mcp`), `spree api` calls the Admin API from the terminal, and these skills, the offline `@spree/docs` package and the docs MCP server keep an agent on current APIs.
+- **One CLI.** `@spree/cli` (`spree`) creates, runs, extends and upgrades a project.
+- **Marketplace and B2B are built in**, in the open-source core.
+
+**Spree 6 differs greatly from Spree 4 and 5.** Those were full-stack Rails applications with a Rails admin, a Rails storefront, API v2 and state machines. None of that exists in Spree 6, so most code and tutorials written for them do not work. Read [Spree 6 compared with Spree 4 and 5](https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions) before reusing anything older.
+
+The parts:
 
 1. **Backend (Ruby gems)** — `spree_core` (models, services, workflows), `spree_api` (Store, Admin and Seller REST APIs under `/api/v3/`), `spree_dashboard` (serves the admin dashboard at `/dashboard`), `spree_emails` (transactional email), plus provider gems (`spree_stripe`, `spree_meilisearch`, `spree_easypost`, …).
 2. **TypeScript SDKs** — `@spree/sdk` (Store API), `@spree/admin-sdk` (Admin API), `@spree/seller-sdk` (Seller API).
@@ -176,6 +187,8 @@ When the task domain matches one of these, read the corresponding `skills/<name>
 ## Where to read further
 
 - **Spree developer docs:** https://spreecommerce.org/docs/developer
+- **Spree 6 compared with Spree 4 and 5** (architecture and business features): https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions
+- **Working on Spree with an AI agent** (skills, docs MCP, Admin MCP, `spree api`): https://spreecommerce.org/docs/developer/agentic/overview
 - **Installed locally:** `node_modules/@spree/docs/dist/developer/` after scaffolding with `create-spree-app`
 - **Source code:** https://github.com/spree/spree
 - **Each `skills/<name>/SKILL.md` is self-contained** — read it when its domain is in scope.
