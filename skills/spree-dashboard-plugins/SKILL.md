@@ -9,7 +9,7 @@ A dashboard plugin is an npm package whose entry module calls `defineDashboardPl
 
 **Don't reach for a plugin by default.** For your own store, put the code in `apps/dashboard/src/plugins.ts`. Package it only when several stores/projects will install it (open-source integration, agency rollout, commercial add-on). Promoting in-app code to a plugin later is mostly a copy.
 
-The dashboard is a Developer Preview (`@spree/dashboard-*` at `1.0.0-beta.x`) — expect to track releases closely.
+The dashboard packages (`@spree/dashboard-*`, `@spree/admin-sdk`) carry the Spree version, so a plugin's peer range names the Spree major it supports (`^6.0.0`).
 
 ## Scaffold
 
@@ -105,9 +105,9 @@ export const Route = createFileRoute('/_authenticated/$storeId/reviews/$reviewId
   "sideEffects": ["./src/index.tsx", "./dist/index.js", "./dist/index.cjs"],
   "spree": { "dashboard": { "plugin": true, "routes": "./src/routes" } },
   "peerDependencies": {
-    "@spree/dashboard-core": ">=1.0.0-0 <2.0.0-0",
-    "@spree/dashboard-ui": ">=1.0.0-0 <2.0.0-0",
-    "@spree/admin-sdk": ">=1.0.0-0 <2.0.0-0",
+    "@spree/dashboard-core": "^6.0.0",
+    "@spree/dashboard-ui": "^6.0.0",
+    "@spree/admin-sdk": "^6.0.0",
     "@tanstack/react-query": "^5",
     "@tanstack/react-router": "^1",
     "i18next": "^26",
@@ -120,7 +120,7 @@ export const Route = createFileRoute('/_authenticated/$storeId/reviews/$reviewId
 ```
 
 - **peerDependencies, not dependencies,** for React, the dashboard packages, TanStack, i18next, lucide. Registries are module singletons: a second copy of `@spree/dashboard-core` means your registrations land in a registry the host never reads (plugin "does nothing"). `dependencies` is only for small utilities the host doesn't have. Never add `@base-ui/react` (or another `@spree/dashboard-ui` dependency) at your own version. The host pins them exactly, and a second Base UI can break the build. Import from the dashboard packages' entry points only: a deep file import makes Vite skip converting a CommonJS dependency in installed apps, and the dashboard dies before rendering.
-- Use ranges. `spree plugin new` scaffolds caret ranges on the `@spree/admin-sdk` / `@spree/dashboard-core` / `@spree/dashboard-ui` versions released alongside your `@spree/cli` (e.g. `^1.0.0-beta.3`). Caret ranges on prereleases are narrow — `^1.0.0-beta.3` accepts later `1.0.0` betas and stable `1.x`, but not betas of other versions — so keep the peers in step with the dashboard until 1.0 ships, or widen to `>=1.0.0-0 <2.0.0-0` as above.
+- Use ranges. `spree plugin new` scaffolds a caret range over the major of the `@spree/admin-sdk` / `@spree/dashboard-core` / `@spree/dashboard-ui` versions released alongside your `@spree/cli` (`^6.0.0-0`, which accepts every Spree 6.x release and its prereleases). A plugin scaffolded before Spree 6.0 has `^1.0.0-beta.x` peers, which the Spree 6 dashboard (`6.0.0` and later) does not satisfy: change them to `^6.0.0`.
 - **`sideEffects`** must list the entry files — otherwise a bundler may tree-shake `import '@acme/reviews-dashboard'` away. The scaffold lists `./src/index.tsx`; add the `dist/` entries if you ship prebuilt JS.
 - **The marker** `spree.dashboard.plugin: true` is what auto-discovery and Tailwind scanning look for. Without it hosts won't activate the plugin and its classes won't compile.
 - Scaffold is `"private": true` — flip it (and drop any `publishConfig.access: restricted`) before publishing.
