@@ -192,7 +192,7 @@ For sample data in development, run `spree task sellers:sample_data` (native: `b
 ## Gotchas
 
 - **Storefronts and back offices must handle `OrderGroup` results** from completion. This is the most common marketplace bug.
-- **Missing recurring jobs**: the sweep and the pending-transfer retry must be in `recurring.yml` or your scheduler. Nothing warns you at run time if they're absent; from 6.1 the `install:recurring_jobs` step of `spree upgrade` fails on a deployed server while one is missing.
+- **Missing recurring jobs**: the sweep and the pending-transfer retry must be in `recurring.yml` or your scheduler. Nothing warns you at run time if they're absent. From 6.1 the `install:recurring_jobs` step of `spree upgrade` fails on a deployed server while a schedule file it can read lacks one. On an app without Solid Queue and with no schedule file it can read, it only prints the list and passes, so check the schedule yourself: don't rely on the upgrade failing.
 - **The catch-all commission rate sits above specific ones**: everything below it is unreachable, and new rates land on top.
 - **A `seller_rule` naming no sellers matches nothing**, and a fixed rate with no amount for a currency is skipped for that currency.
 - **Enabling auto-approve on an open marketplace** removes the only human gate.

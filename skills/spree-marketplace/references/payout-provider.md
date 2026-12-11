@@ -40,6 +40,7 @@ module MyApp
     def self.display_name = 'Acme Bank Rails'
     def self.reference_system = 'acme'
     def self.requires_payout_account? = true
+    def self.sends_payouts? = true            # 6.1: `pay!` below sends the money
     def self.available_for_store?(store) = store.integrations.active.exists?(type: 'MyApp::AcmeIntegration')
 
     def onboarded?(seller)

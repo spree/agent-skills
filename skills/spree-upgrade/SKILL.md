@@ -142,7 +142,8 @@ From 6.1 the last upgrade step, `install_recurring_jobs` (`spree:install:recurri
 
 - **In development** it adds every Spree job `config/recurring.yml` lacks, at the end of the `production:` section, and leaves the rest of the file alone. **Review the change and commit it.**
 - **On a deployed server** it changes nothing. It fails, naming the missing jobs, until a release that schedules them is deployed. So run the upgrade in development first.
-- **On another scheduler** (`config/schedule.yml`, `config/sidekiq.yml` or `config/schedule.rb`) it never writes. It prints the jobs with their cron lines for you to add.
+- **On another scheduler** (`config/schedule.yml`, `config/sidekiq.yml` or `config/schedule.rb`) it never writes. It prints the jobs with their cron lines for you to add, and on a deployed server it fails until that file mentions them.
+- **On an app without Solid Queue and with no schedule file it can read**, it prints the list and passes. A passing step is then no proof that the jobs run: check the scheduler yourself.
 - A project on the prebuilt image gets its schedule with the image and has nothing to commit.
 - If the file uses ERB, or its `production:` section is an alias, the step stops, changes nothing and names the jobs to add by hand.
 - To keep a job out, leave its entry in the `production:` section as a comment.
@@ -181,7 +182,7 @@ Order: **upgrade in development and commit â†’ deploy (migrations run on boot) â
 ## Checklist
 
 1. Back up the database. Commit your work.
-2. Read the upgrade guide for the hop: `node_modules/@spree/docs/dist/developer/upgrades/<from>-to-<to>.md` or https://spreecommerce.org/docs/developer/upgrades. The release notes are `node_modules/@spree/docs/dist/CHANGELOG.md` (from 6.1).
+2. Read the upgrade guide for the hop: `node_modules/@spree/docs/dist/developer/upgrades/<from>-to-<to>.md` or https://spreecommerce.org/docs/developer/upgrades. The release notes are `node_modules/@spree/docs/dist/CHANGELOG.md` (from 6.1). Do the checks the guide asks for before the upgrade now, on each database (6.0 â†’ 6.1 has one, below).
 3. `npx @spree/cli@latest upgrade` (`--yes` with no terminal; `--no-base-image` to keep your own Docker files).
 4. Check the server moved: `spree info`, or `spree_core` in `server/Gemfile.lock` on an ejected project.
 5. `git diff`: review `server/Dockerfile`, the compose files and `config/recurring.yml`. Tell the developer about any of their own changes the stock Docker files replaced.
@@ -193,7 +194,7 @@ Order: **upgrade in development and commit â†’ deploy (migrations run on boot) â
 
 The guide is `node_modules/@spree/docs/dist/developer/upgrades/6.0-to-6.1.md`. Check each item below against the project.
 
-**Before you deploy 6.1.** On 6.0, no payment's metadata may already hold the key `gateway_processing_errors` (6.1 reads it as a gateway refusal). Find them and remove the key:
+**Before you upgrade each database** (development first, then production before you deploy 6.1). While the database is still on 6.0, no payment's metadata may hold the key `gateway_processing_errors` (6.1 reads it as a gateway refusal). Find them and remove the key. Don't run this after the upgrade: the upgrade steps move real gateway errors into that key.
 
 ```ruby
 Spree::Payment.find_each.select { |payment| payment.metadata&.key?('gateway_processing_errors') }
@@ -226,7 +227,7 @@ Spree::Payment.find_each.select { |payment| payment.metadata&.key?('gateway_proc
 - Code that inserts rows into `spree_product_collections` must set `source` (`manual` or `rule`). The column becomes required in 6.4.
 - Saving a collection's rules rebuilds its products in a background job (`Spree::Collections::RegenerateProductsJob`). Code that reads the products straight away must wait for the job or call `collection.regenerate_products`. After changing products with `update_all` or `insert_all`, call `Spree::Product.bulk_auto_match_collections(store, product_ids, changed: [...])`.
 - A payment method of your own that needs a payment source and charges saved cards in `authorize` and `purchase` must define `unattended_payments_supported?` returning `true`, or it leaves the admin's **Add payment** dialog.
-- A refund the provider refuses is kept as a refund with status `failed` and `failure_reason`, and `refund.failed` is published. Code that lists refunds must skip failed ones when it sums.
+- A refund the provider refuses is kept as a refund with status `failed` and `failure_reason`, and `refund.failed` is published. Code that sums refunds must count `completed` ones only.
 - `has_prefix_id` raises at load time for a prefix with an underscore or a digit. Use lowercase letters only (`has_prefix_id :sizeguide`). The model's IDs change with the prefix.
 - An app that sets `config.active_storage.variant_processor = :mini_magick` must add `gem 'mini_magick'` to its Gemfile.
 - A custom search provider that counts in its own index should filter on the buyer's catalogs (`narrowing_catalogs`). A service registered as `products_for_context_service` must accept `market:`.

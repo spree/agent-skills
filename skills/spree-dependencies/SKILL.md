@@ -54,7 +54,7 @@ Frequently swapped:
 | `return_create_workflow` … `claim_*_workflow` | `Spree::Returns::*`, `Exchanges::*`, `Claims::*` | |
 | `storefront_access_policy_class` | `Spree::Storefront::AccessPolicy` | Store API record visibility (ownership + guest tokens); the B2B seam |
 | `products_for_context_service` | `Spree::Products::ForContext` | catalog narrowing for a buyer. From 6.1 a replacement must accept `market:` |
-| `category_create_workflow` / `collection_create_workflow` (6.1) | `Spree::Categories::Create` / `Spree::Collections::Create` | `perform(store:, attributes: {})`. Publish the new record on every active channel; call them instead of `create!` |
+| `category_create_workflow` / `collection_create_workflow` (6.1) | `Spree::Categories::Create` / `Spree::Collections::Create` | `perform(store:, attributes: {})`. Publish the new record on every active channel, unless `attributes` carry their own `publications` (a replacement must keep that). Call them instead of `create!` |
 | `order_change_confirm_workflow`, `order_change_preview_service` (6.1) | `Spree::OrderChanges::Confirm`, `Spree::OrderChanges::Preview` | edits of a placed order — prefer the `order_changes.*` hooks |
 | `product_buy_box_service` | `Spree::Products::SelectBuyBox` | marketplace: which variant leads |
 | `purchase_amount_due_at_checkout_service` | `Spree::Purchases::AmountDueAtCheckout` | deposits / net terms |

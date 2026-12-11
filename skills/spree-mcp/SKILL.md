@@ -97,7 +97,7 @@ For numbers (revenue, orders, units, "last month in Germany"), call `describe_re
 | Add an image to a product | `upload_file` → `media_create` with the returned ID |
 | Import a CSV | `upload_file` → `propose_import_mapping` / `describe_import_mapping` → `create_import` → `get_import_status` |
 | Export | `create_export`, then read the `spree+export://<id>` MCP resource (not the download path) |
-| Edit a placed order (6.1) | `order_changes_preview` to see the new totals, then `order_changes_confirm` (or `order_changes_cancel`) |
+| Edit a placed order (6.1) | `order_changes_preview` with the `actions` shows the new totals and saves nothing. To apply them, `create_resource` on `order_changes` with the order as `parent_id`, the same `actions` and `confirm: true`. Created without `confirm`, the change waits as `requested` for `order_changes_confirm` or `order_changes_cancel` with its id |
 | Issue or resend an invoice (6.1) | `invoices_generate`, `invoices_resend`. An invoice is never edited, and an assistant does not upload one |
 | Any other admin action: cancel, approve, capture, refund, clone, receive… | `<resource>_<action>`: `orders_cancel`, `payments_capture`, `returns_refund`, `products_clone`, `products_activate`, `sellers_approve`, … |
 

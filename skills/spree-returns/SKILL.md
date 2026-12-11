@@ -168,7 +168,7 @@ Admin API — gated by `read_orders` / `write_orders` (returns are part of the o
 | Endpoint | Notes |
 |---|---|
 | `…/admin/orders/:order_id/returns` (index/show/create/update) | create: `items[{fulfillment_item_id, quantity}]`, `reason_id`, `stock_location_id`, `memo`; update edits `memo`, `reason_id`, `stock_location_id`, `metadata` only |
-| `PATCH …/returns/:id/approve` · `/receive` · `/refund` · `/cancel` | receive: `items[{return_line_item_id, quantity, resellable}]` (callable again until every unit has arrived, 6.1); refund: `amount`, `refund_method`; cancel: `reason` |
+| `PATCH …/returns/:id/approve` · `/receive` · `/refund` · `/cancel` | receive: `items[{return_line_item_id, quantity, resellable}]` (callable again until every unit has arrived or the return is refunded, 6.1); refund: `amount`, `refund_method`; cancel: `reason` |
 | `…/returns/:id/labels` (+ `download`, `refund`) | prepaid postage |
 | `…/admin/orders/:order_id/exchanges` + `approve` · `receive` · `fulfill` · `cancel` | create items: `fulfillment_item_id`, `new_variant_id`, `quantity`; fulfill: `refund_method` |
 | `…/admin/orders/:order_id/claims` + `approve` · `resolve` · `deny` · `cancel` | create items: `line_item_id`, `quantity`, `description`, `send_replacement`, `replacement_variant_id`, `refund_amount`; resolve: `resolution`, `refund_method`, `amount`, `replacement_line_item_ids` |

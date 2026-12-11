@@ -123,7 +123,7 @@ Every other command needs the project's source, so it stops and tells you to run
   - `Spree::SellerTransfers::ExecutePendingDueJob` — hourly (retries refused seller transfers)
   - Solid Queue finished-job and Solid Cable message cleanup — hourly
 
-  The marketplace jobs are no-ops on a store without sellers — keep them. If your project lacks an entry, run `spree task install:recurring_jobs` in development (`bin/rails spree:install:recurring_jobs` without the CLI), then review and commit the file. It only adds, at the end of the `production:` section, and a job left in the file as a comment stays out. From 6.1 `spree upgrade` runs it as its last step. On a deployed server it changes nothing and fails while a job is missing.
+  The marketplace jobs are no-ops on a store without sellers — keep them. If your project lacks an entry, run `spree task install:recurring_jobs` in development (`bin/rails spree:install:recurring_jobs` without the CLI), then review and commit the file. It only adds, at the end of the `production:` section, and a job left in the file as a comment stays out. From 6.1 `spree upgrade` runs it as its last step. On a deployed server it changes nothing and fails while the schedule file lacks a job; on an app without Solid Queue and with no schedule file it can read, it prints the list and passes.
 - Split mode: add a service running `bin/jobs` with the same env (`DATABASE_URL`, `SECRET_KEY_BASE`, `RAILS_HOST`), raise `JOB_THREADS` there, scale with `JOB_CONCURRENCY` or more replicas, and set `SOLID_QUEUE_IN_PUMA=false` on web. On a split deployment set `SPREE_IMPORT_JOB_CONCURRENCY` explicitly on **web** — the cap is computed by the process that enqueues the import.
 
 ### Mission Control (`/jobs`)

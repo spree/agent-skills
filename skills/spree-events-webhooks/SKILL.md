@@ -26,7 +26,18 @@ Events fire **after the fact** and normally run in the background. They cannot s
 | Notify a system outside Spree | Webhook |
 | Keep a history of status changes | Subscriber writing your own table |
 
-**Events are the audit trail.** Spree keeps no `StateChange`/`LogEntry` rows. Every meaningful transition already publishes an event (`order.placed`, `order.canceled`, `payment.completed`, `payment.voided`, `fulfillment.fulfilled`, `fulfillment.delivered`, `fulfillment.canceled`, `return.*` …). From 6.1 Spree writes an order's and a customer's history itself, from these events: the timeline (`Spree::Activity`, `GET /api/v3/admin/orders/:order_id/activities`). Put a step of your own on it with `Spree.activity_kinds.register('loyalty.points_awarded', category: 'loyalty') { |event| { subject: order, details: { … } } }` (keep personal data out of `details`). For any other persistent history, write it from a subscriber.
+**Events are the audit trail.** Spree keeps no `StateChange`/`LogEntry` rows. Every meaningful transition already publishes an event (`order.placed`, `order.canceled`, `payment.completed`, `payment.voided`, `fulfillment.fulfilled`, `fulfillment.delivered`, `fulfillment.canceled`, `return.*` …). From 6.1 Spree writes an order's and a customer's history itself, from these events: the timeline (`Spree::Activity`, `GET /api/v3/admin/orders/:order_id/activities`). Put a step of your own on it by registering its event with a builder that finds the order and names it as the entry's `subject` (return `nil` for an event that says nothing about an order; keep personal data out of `details`):
+
+```ruby
+Spree.activity_kinds.register('loyalty.points_awarded', category: 'loyalty') do |event|
+  order = Spree::Order.find_by_prefix_id(event.payload['order_id'])
+  next unless order
+
+  { subject: order, details: { points: event.payload['points'] } }
+end
+```
+
+For any other persistent history, write it from a subscriber.
 
 ## Events Spree publishes
 

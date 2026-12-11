@@ -29,7 +29,7 @@ A payment is linked to its session by `payment.response_code == payment_session.
 | `pending` | Authorized, not captured |
 | `requested` | The provider accepted a capture or void and confirms it later by webhook (Adyen); capture, void and order cancel refuse it until the outcome arrives. `payment.requested_action` says which was asked |
 | `completed` | Captured — only these count toward what's paid |
-| `failed` | Gateway rejected it (retryable on the same row). From 6.1 it records why: `failure_kind` (Admin API, e.g. `insufficient_funds`), and `failure_category` in the Store API (`declined`, `action_required`, `incorrect_details`, `source_invalid`, `processing_error`). A declined card at checkout is kept as a `failed` payment, so skip `failed`, `void` and `invalid` payments when you list what paid for an order |
+| `failed` | Gateway rejected it (retryable on the same row). From 6.1 it records why: `failure_kind` (Admin API, e.g. `insufficient_funds`), and `failure_category` in the Store API (`declined`, `action_required`, `incorrect_details`, `source_invalid`, `processing_error`). A payment refused as suspected fraud reads `declined` in the Store API; webhooks and the Admin API name it `fraud_suspected`. A declined card at checkout is kept as a `failed` payment, so an order's `payments` list every attempt: don't show `failed`, `void` or `invalid` ones as payments, and count only `completed` ones as paid |
 | `void` | Voided |
 | `invalid` | Superseded by a newer checkout payment on the same cart (`has_invalid_status?` — `invalid?` is ActiveModel's). Payments on a placed or draft order never supersede each other, and one created with no amount defaults to what is left to pay |
 
@@ -114,7 +114,7 @@ Classic Rails app: `bundle add … && bin/rails g …:install`. Then create the 
 ### Session-based (Stripe, Adyen, PayPal…) — `session_required? == true`
 
 ```typescript
-const opts = { spreeToken: cart.token }
+const opts = { spreeToken: cart.token }   // guest cart. Signed-in customer's cart (6.1): { token: jwt }
 // 1. After delivery is chosen (amount must include shipping); recreate/update if the total changes
 const session = await client.carts.paymentSessions.create(cart.id, { payment_method_id: 'pm_xxx' }, opts)
 // 2. Customer pays in the provider SDK with session.external_data.client_secret (3DS/redirects handled there)
@@ -238,7 +238,7 @@ Extend behaviour without subclassing via workflow hooks: `payments.process.valid
 
 ## Refunds
 
-Refunds are Admin-only (no Store API route) and run through `Spree::Refunds::Create` (`Spree.refund_create_workflow`): the refund row commits first, then the gateway is credited. From 6.1 **a refund the provider refuses is kept** as a refund with status `failed` and the provider's message in `failure_reason`, and `refund.failed` is published (before 6.1 the row was deleted). Refund lists include these rows. A failed refund never counts towards the refunded amount, so skip `failed` rows when you sum, and its amount can be refunded again.
+Refunds are Admin-only (no Store API route) and run through `Spree::Refunds::Create` (`Spree.refund_create_workflow`): the refund row commits first, then the gateway is credited. From 6.1 **a refund the provider refuses is kept** as a refund with status `failed` and the provider's message in `failure_reason`, and `refund.failed` is published (before 6.1 the row was deleted). Refund lists include these rows. A failed refund never counts towards the refunded amount, and its amount can be refunded again. When you sum what was refunded, count `completed` refunds only: a `requested` refund is not confirmed yet, though it still holds its amount back from what can be refunded.
 
 ```typescript
 await admin.orders.refunds.create('or_xxx', { payment_id: 'py_xxx', amount: '25.00', refund_reason_id: 'rr_xxx' })

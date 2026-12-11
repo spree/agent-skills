@@ -186,6 +186,7 @@ await admin.collections.exclusions.create(collection.id, { product_id: 'prod_def
 
 - Ten rule types: `tag`, `category`, `product_type`, `seller`, `title`, `price`, `sale`, `in_stock`, `available_on`, `custom_field`. `GET /api/v3/admin/collection_rules/types` lists them with the relations each accepts, including types an extension registers. Never hardcode the list.
 - **A collection is automatic while it has `rules`.** The `automatic` param is ignored on write and deprecated (removed from requests in 6.6). Send `rules: []` to remove the rules.
+- One exception after an upgrade: rules left on a collection that was manual in 6.0 stay inactive until its `rules` are next written, even unchanged. The daily regeneration does not apply them. Review them, then save the collection.
 - **Saving rules rebuilds the products in a background job** (`Spree::Collections::RegenerateProductsJob`). The response returns first. Code that reads the products straight away must wait for the job or call `collection.regenerate_products`.
 - Removing products takes out hand-picked ones only. A product the rules match stays; to keep it out, exclude it. A hand-picked product cannot be excluded (`422`): remove it instead.
 - Code that inserts rows into `spree_product_collections` must set `source` (`manual` or `rule`). The column becomes required in 6.4.
