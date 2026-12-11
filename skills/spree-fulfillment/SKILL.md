@@ -7,7 +7,7 @@ description: Use when working with how Spree 6 gets goods to the customer — fu
 
 A **fulfillment** (`Spree::Fulfillment`, prefix `ful_`, number `F…`) is one batch of items going to the customer by one delivery method from one stock location — a parcel, a download, or an order waiting at a pickup counter. A cart/order gets one fulfillment per (stock location × delivery profile × splitter output); the customer picks a delivery rate per fulfillment.
 
-Coming from 5.x (`Shipment`, `ShippingMethod`, `StockItem`, shipment state machine)? Constant aliases exist until 6.1, but see **spree-upgrade-5-to-6** — don't write new code against the old names.
+Coming from 5.x (`Shipment`, `ShippingMethod`, `StockItem`, shipment state machine)? Constant aliases exist until 6.3, but see **spree-upgrade-5-to-6** — don't write new code against the old names.
 
 ## The model graph
 
@@ -66,7 +66,7 @@ Never `update!(status: 'fulfilled')`. Call the workflow through its DI key so ap
 | Action | Workflow (`Spree.<key>`) | Hooks |
 |---|---|---|
 | Ship (whole or partial) | `fulfillment_fulfill_workflow` → `Spree::Fulfillments::Fulfill` | `validate`, `after_fulfill` |
-| Confirm receipt | `fulfillment_mark_delivered_workflow` → `Fulfillments::MarkDelivered` | `validate`, `after_mark_delivered` |
+| Confirm receipt | `fulfillment_mark_delivered_workflow` → `Fulfillments::MarkDelivered` (`fulfillment:, delivered_at: nil, notify_customer: true`; from 6.1 `notify_customer` decides whether the "order delivered" email is sent) | `validate`, `after_mark_delivered` |
 | Cancel | `fulfillment_cancel_workflow` → `Fulfillments::Cancel` | `validate`, `after_cancel` |
 | Manual/3PL fulfillment on a placed order | `fulfillment_create_workflow` → `Fulfillments::Create` | `validate`, `get_provider_data`, `after_create` |
 | Edit (tracking, rate, location) | `fulfillment_update_workflow` → `Fulfillments::Update` | |
@@ -88,7 +88,7 @@ What `Fulfill` does, in order: `validate` hook → guards → split off requeste
 
 **Manual fulfillments** (mirroring a 3PL or courier back into Spree): `POST /api/v3/admin/orders/:order_id/fulfillments` with `stock_location_id`, `items: [{ item_id: 'li_…', quantity }]`, optional `tracking`, `delivery_method_id`, `cost`, `status`, `metadata`. Units move out of their current fulfillments (restock/unstock when locations differ); emptied sources are destroyed and their cost carries over. Quirk: the only accepted `status` value is the legacy `'shipped'` (registers it already fulfilled); anything else fails `invalid_status`.
 
-**Splitting without shipping**: `PATCH …/fulfillments/:id/split` takes `variant_id`, `quantity`, optional `stock_location_id` (moves units to a new fulfillment, possibly at another location) and returns every fulfillment on the order.
+**Splitting without shipping**: `PATCH …/fulfillments/:id/split` takes `variant_id`, `quantity`, optional `stock_location_id` (moves units to a new fulfillment, possibly at another location) and returns every fulfillment on the order. It moves only the units asked for, and a `quantity` larger than the fulfillment holds is refused (6.1).
 
 ## Gating and custom stages
 
@@ -212,7 +212,7 @@ end
 
 - Store: `PATCH /api/v3/store/carts/:cart_id/fulfillments/:id` with `selected_delivery_rate_id`; rates are on `cart.fulfillments[].delivery_rates`.
 - The choice survives item changes. Every recalculation rebuilds the proposals (`rebuild_fulfillments!`), and the rebuild carries each stock location's selected rate over (same carrier service, else same method, else the estimator's default) and prices it for the new contents. Only a destination change (`Address::DESTINATION_FIELDS`: address lines, city, state, postal code, country) resets to the default rate; a phone or name edit keeps it. A placed order's delivery isn't re-priced by a rebuild.
-- Admin — permission keys: `read_/write_fulfillments` for the fulfillments endpoints (nested labels/deliveries sit under `*_orders`), `*_delivery_methods` for methods/rules, `*_package_types`, `*_settings` for zones and profiles. Endpoints: `…/orders/:order_id/fulfillments` (index/show/create/update) + member `fulfill` (`items: [{ item_id, quantity }]`, `tracking`, `tracking_carrier`, `notify_customer`, `force`), `mark_delivered`, `cancel`, `split`; nested `labels` (create/destroy, `download`, `refund`) and `deliveries` (CRUD, `mark_delivered`). Setup: `delivery_methods` (+ `calculators`, `rate_providers`, `fulfillment_providers`, nested `rules`), `delivery_method_rules/types`, `delivery_zones`, `delivery_profiles` (+ `kinds`, nested `origin_groups`), `package_types`, `tracking_carriers`.
+- Admin — permission keys: `read_/write_fulfillments` for the fulfillments endpoints (nested labels/deliveries sit under `*_orders`), `*_delivery_methods` for methods/rules, `*_package_types`, `*_settings` for zones and profiles. Endpoints: `…/orders/:order_id/fulfillments` (index/show/create/update) + member `fulfill` (`items: [{ item_id, quantity }]`, `tracking`, `tracking_carrier`, `notify_customer`, `force`), `mark_delivered` (`delivered_at`, `notify_customer`), `cancel`, `split`; nested `labels` (create/destroy, `download`, `refund`) and `deliveries` (CRUD, `mark_delivered`). Setup: `delivery_methods` (+ `calculators`, `rate_providers`, `fulfillment_providers`, nested `rules`), `delivery_method_rules/types`, `delivery_zones`, `delivery_profiles` (+ `kinds`, nested `origin_groups`), `package_types`, `tracking_carriers`.
 - Admin SDK: `adminClient.orders.fulfillments.{list,fulfill,markDelivered,cancel,split}`, `.labels.*`, `.deliveries.*`.
 
 ## Events

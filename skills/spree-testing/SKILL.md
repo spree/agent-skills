@@ -63,11 +63,12 @@ Read the source when in doubt: `$(bundle show spree_core)/lib/spree/testing_supp
 | Fulfillment | `:fulfillment` (alias `:shipment`), `:delivery_method` (alias `:shipping_method`), `:free_delivery_method`, `:pickup_delivery_method`, `:digital_delivery_method` |
 | Inventory | `:stock_location`, `:stock_level` |
 | Payments | `:payment`, `:check_payment_method`, `:credit_card_payment_method`, `:store_credit_payment_method` |
-| Catalog | `:category`, `:collection`, `:automatic_collection`, `:custom_field_definition` |
+| Catalog | `:category`, `:collection`, `:automatic_collection`, `:custom_field_definition`. From 6.1 `:category` and `:collection` are published on every active channel, like the create workflows; a record made with `Spree::Category.create!` is unpublished and the Store API does not serve it |
+| Invoices (6.1) | `:business_entity` — a spec that generates an invoice creates the entity it needs: `create(:business_entity, store: store)` |
 | Returns | `:return`, `:approved_return`, `:received_return` |
 | API / permissions | `:api_key` (`:publishable`, `:secret` → scopes `['write_all']`, `:revoked`), `:role` (`permissions: %w[read_orders]`) |
 
-Checkout state comes from factories, not walkthroughs. `OrderWalkthrough.up_to(...)` is deprecated (removed in 6.1) — use `:cart_ready_for_delivery`, `:cart_ready_to_complete` or `:completed_order_with_totals`.
+Checkout state comes from factories, not walkthroughs. `OrderWalkthrough.up_to(...)` is deprecated (removed in 6.3) — use `:cart_ready_for_delivery`, `:cart_ready_to_complete` or `:completed_order_with_totals`.
 
 Carts and orders are different models: a cart has no status; completion creates an `Order` with `status` (`draft`/`placed`/`canceled`). To exercise real completion:
 

@@ -12,7 +12,9 @@ description: Use when the user is building a TypeScript or JavaScript client aga
 | `@spree/seller-sdk` | Seller API (`/api/v3/seller`) | Seller JWT + seller ID (`createSellerClient`, `setSeller`). Singletons use `get`/`update` like the admin SDK (`seller.me.get()`, `seller.me.update({ selected_locale })`, `seller.profile.update(…)`). See `spree-marketplace` |
 | `@spree/sdk-core` | Shared HTTP, retry, errors, extensions | Internal, never published. Don't import it |
 
-The three SDKs version in lockstep with the Spree gems (6.0.3 alongside gems 6.0.3), so pin the SDK to your server's minor. `@spree/cli` versions on its own track (3.6.x for 6.0.3). All three expose the same shape and share `SpreeError`, retry, idempotency, a `request` escape hatch and `extend()`.
+The three SDKs and `@spree/core` version in lockstep with the Spree gems (6.1.0 alongside gems 6.1.0), so pin the SDK to your server's minor. `@spree/cli` versions on its own track (3.9.x for 6.1.0). All three expose the same shape and share `SpreeError`, retry, idempotency, a `request` escape hatch and `extend()`.
+
+Each SDK package ships an `AGENTS.md` (from 6.1): read `node_modules/@spree/sdk/AGENTS.md` before writing against it. `@spree/sdk` also ships `flows/checkout.ts`, a typed guest checkout from an empty cart to a placed order. SDK methods show an example and an API reference link on hover.
 
 `@spree/sdk` also ships three subpaths: `@spree/sdk/types` (generated types), `@spree/sdk/zod` (Zod schemas) and `@spree/sdk/webhooks` (signature verification, Node only). The Admin and Seller SDKs have matching `/types` and `/zod` subpaths. Schemas are named `<Type>Schema` and generated from the API serializers. `zod` (>= 3) is an optional peer dependency, so install it yourself to validate responses at runtime:
 
@@ -21,6 +23,8 @@ import { OrderSchema } from '@spree/admin-sdk/zod'
 
 const order = OrderSchema.parse(await adminClient.orders.get('or_xxx'))  // throws on a shape mismatch
 ```
+
+From 6.1 the schemas check closed enums and country, currency and locale codes against their lists, so an unknown code fails to parse. An SDK built against an older list rejects a code added later: keep the SDK on the server's version.
 
 ## @spree/sdk — Store API
 
@@ -40,6 +44,24 @@ const product = await client.products.get('classic-tee')         // id or slug
 
 Setters change the defaults for later requests: `client.setLocale('fr')`, `setCurrency`, `setCountry`, `setChannel`. Each client instance keeps its own defaults, so a server-rendered client and a browser client have to be set separately.
 
+**Locale, currency and country codes (6.1).** In all three SDKs the `locale`, `currency` and `country` options suggest Spree's codes in the editor (`LocaleCode`, `CurrencyCode`, `CountryCode` from `@spree/core`) and **still accept any string**. A value read from a URL, a cookie or an environment variable needs no change, and nothing changes at run time. A few functions take the code type and keep a second signature for a plain `string`, marked `@deprecated` and removed in 6.6:
+
+- `setLocale`, `setCurrency` and `setCountry` on the `@spree/sdk` client.
+- The money helpers of `@spree/core` that take a currency: `decimalPlaces`, `sumMoney`, `subtractMoney`, `multiplyMoney`, `formatMoney`, `percentOf` and `prorateMoney`.
+
+Code that passes them a `string` still compiles and runs; the editor strikes the call through. Don't cast. Narrow the value once, where it enters your code:
+
+```ts
+import { isLocaleCode, type LocaleCode } from '@spree/core'
+
+// `segment` is the first part of a path such as /fr/products
+export function localeFromSegment(segment: string, fallback: LocaleCode): LocaleCode {
+  return isLocaleCode(segment) ? segment : fallback
+}
+```
+
+`isLocaleCode`, `isCurrencyCode` and `isCountryCode` check the shape of a code, not whether the store offers it. Add `@spree/core` to the app at the same version as the SDK.
+
 ### Method vocabulary
 
 `list(params?, options?)`, `get(idOrSlug, params?, options?)`, `create(body, options?)`, `update(id, body, options?)`, `delete(id, options?)`. The method is always `get` (never `show`) and `delete` (never `destroy`). Nested resources take the parent ID first: `client.carts.items.create(cartId, body, options)`.
@@ -51,7 +73,8 @@ The Store SDK only exposes what the Store API allows. If a method doesn't typech
 | `products`, `categories`, `collections` (+ `collections.products.list`), `sellers` | Catalog reads (`products.filters` for facets) |
 | `markets`, `countries`, `currencies`, `locales`, `channel`, `policies`, `deliveryMethods` | Context and reference data |
 | `carts` (+ `items`, `discountCodes`, `giftCards`, `fulfillments`, `payments`, `paymentSessions`, `storeCredits`), `carts.associate`, `carts.complete` | Cart and checkout |
-| `orders.get` (+ `returns`, `claims`) | Completed orders |
+| `orders.get` (+ `returns`, `claims`; from 6.1 `invoices`, `invoiceRequests`, `documents`) | Completed orders |
+| `customFieldDefinitions.list` (6.1) | The custom fields a shopper can fill in on the cart, on items and on the account |
 | `auth`, `customers.create`, `passwordResets`, `customer.*` (profile, addresses, creditCards, giftCards, storeCredits, digitalLinks, orders, paymentSetupSessions) | Accounts |
 | `wishlists` (+ `items`) | Wishlists |
 | `newsletterSubscribers` (`create`, `verify`, `requestUnsubscribe`, `delete`) | Double opt-in newsletter |
@@ -72,13 +95,24 @@ await client.auth.logout({ refresh_token })
 await client.auth.login({ provider: 'external_idp', token: idpJwt })
 ```
 
-`RequestOptions`: `token` (Bearer JWT), `spreeToken` (guest cart/order token, sent as `X-Spree-Token`), `idempotencyKey`, `headers`.
+`RequestOptions`: `token` (Bearer JWT), `spreeToken` (guest cart/order token, sent as `X-Spree-Token`), `locale`, `currency`, `country`, `channel`, `idempotencyKey`, `headers`. `@spree/sdk` also takes `buyerIp` (6.1): a storefront that calls the API from its own server, on a server-side publishable key, sends each shopper's address so rate limits count shoppers separately.
+
+**Names from older SDKs are type errors (6.1).** The SDKs never read them in Spree 6: a list param was sent to the API as a filter, and a request option was dropped without a word. Untyped code that passes one logs a warning once.
+
+| Name | Use instead |
+|---|---|
+| `per_page` | `limit` |
+| `include`, `includes` | `expand`, an array of association names: `expand: ['variants', 'media']` |
+| `orderToken` | `spreeToken`, the guest cart token |
+| `bearerToken` | `token`, the customer or admin JWT |
+
+When you rename one, check the call: until now it did not do what it was written for.
 
 ### Cart → order
 
 ```ts
 let cart = await client.carts.create()
-const opts = { spreeToken: cart.token }            // or { token } for a signed-in customer
+const opts = { spreeToken: cart.token }            // guest. Signed-in customer: { token } — from 6.1 the cart token alone answers 401
 
 cart = await client.carts.items.create(cart.id, { variant_id: 'variant_xxx', quantity: 1 }, opts)
 cart = await client.carts.update(cart.id, { email, shipping_address, use_shipping: true }, opts)
@@ -89,6 +123,8 @@ const result = await client.carts.complete(cart.id, opts)  // Order (or_…, ord
 
 - **After completion, the cart is gone from cart endpoints.** `client.carts.get(cartId)` throws a 404 `SpreeError` (`cart_not_found`). On the confirmation page, or after a redirect-based payment, read `client.orders.get(cartId, {}, opts)`. The orders endpoint accepts the cart ID and resolves it to its order, with the same guest token.
 - Drive the checkout UI from `cart.requirements`, not from a state machine (see `spree-checkout`).
+- **Send the customer's JWT on every cart and order call once the customer is signed in (6.1).** Once a cart belongs to a customer, `spreeToken` alone throws a 401 `SpreeError` with the code `authentication_required`. Refresh the JWT before the payment step: it lasts one hour by default.
+- A shipping address outside the cart's market throws a 422 with `err.details.code === 'ship_address_outside_market'` (6.1). Offer only the market's countries.
 - `Order` exposes `number`, `cart_id`, `coupon_code`, `payment_status`, `fulfillment_status`, totals and `display_*`. The Store serializer has no `state` and no `status`.
 - `carts.complete` is typed `Promise<Order | OrderGroup>`: a multi-seller marketplace cart completes into an order group (`ogrp_…`, with `orders[]`). Narrow with the `isOrderGroup` guard exported from `@spree/sdk` — `const orders = isOrderGroup(result) ? result.orders : [result]`. Non-marketplace stores always get an `Order`, but TypeScript still makes you narrow. (`@spree/admin-sdk` has its own `isOrderGroup` for admin completion.)
 
@@ -151,6 +187,8 @@ await admin.orders.refunds.create('or_xxx', { payment_id: 'py_xxx', amount: '25.
 - Stock is `admin.stockLevels` (`sl_…`), not `stockItems`. Addresses use `country_code` / `state_code`, not `country_iso`.
 - Products take prices as `prices: [{ currency: 'USD', amount: '29.99' }]` for simple products, or per variant.
 - Singletons use `get`: `admin.me.get()` (includes `permission_keys`), `admin.store.get()`.
+- Changed in 6.1: `OrderUpdateParams` no longer has `market_id`, `channel_id` and `currency` (set them with `admin.orders.create`; an order keeps them for its life). `CustomFieldDefinitionUpdateParams` no longer has `field_type` and `resource_type` (create a new definition). On products, `product_publications` is `@deprecated`: use `publications`. On collections, `automatic` is `@deprecated` on write: a collection is automatic while it has `rules`.
+- Placed orders are edited through order changes (6.1): `admin.orders.orderChanges.preview('or_xxx', { actions })`, then `admin.orders.orderChanges.create('or_xxx', { actions, confirm: true })`.
 - Exports: `admin.exports.create({ type, search_params })`, poll `exports.get(id)` until it's done, then download with fetch plus an `Authorization` header into a Blob. There's no `.download()` helper.
 
 ## Webhook receivers
@@ -177,7 +215,7 @@ export async function POST(request: Request) {
 }
 ```
 
-Subscribe to `order.placed`. `order.completed` is still sent through 6.0 as a deprecated alias (its metadata carries `deprecated_alias_of`) and is removed in 6.1. The verifier uses `node:crypto`; on Edge runtimes, implement HMAC-SHA256 over `` `${timestamp}.${rawBody}` `` with Web Crypto (see `spree-events-webhooks`). Failed deliveries are retried with backoff (up to 5 attempts, same `event.id`), so make handlers idempotent on `event.id`.
+Subscribe to `order.placed`. `order.completed` is still sent as a deprecated alias (its metadata carries `deprecated_alias_of`) until Spree 6.5. The verifier uses `node:crypto`; on Edge runtimes, implement HMAC-SHA256 over `` `${timestamp}.${rawBody}` `` with Web Crypto (see `spree-events-webhooks`). Failed deliveries are retried with backoff (up to 5 attempts, same `event.id`), so make handlers idempotent on `event.id`.
 
 ## Extending the SDK for custom endpoints
 
@@ -320,11 +358,14 @@ const client = createClient({ baseUrl: 'https://test.spree.local', publishableKe
 - **403 with a secret key.** Read `err.details.required_scope` and mint a key that has it. Scopes can't be edited on an existing key.
 - **Secret key in a browser bundle.** Never do this. `@spree/admin-sdk` with `secretKey` belongs on the server only, and the dashboard uses the JWT flow.
 - **Listening for `order.completed`.** Switch to `order.placed`.
+- **Type errors after upgrading to 6.1.** `per_page`, `include`, `includes`, `orderToken` and `bearerToken` are refused: rename them (table above). A struck-through `setLocale(string)` is a deprecation, not an error.
+- **401 on a signed-in customer's cart.** Pass `token`, not only `spreeToken`.
 
 ## Where to read further
 
 - Store SDK source: `packages/sdk/src/store-client.ts`. Admin SDK: `packages/admin-sdk/src/admin-client.ts`. Seller SDK: `packages/seller-sdk/src/seller-client.ts`
 - Docs: `node_modules/@spree/docs/dist/developer/sdk/` (Store quickstart, `extending.md`, `admin/quickstart.md`, `admin/authentication.md`, `admin/extending.md`)
 - Extension source: `packages/sdk-core/src/extensions.ts`; generator: `packages/cli/src/commands/sdk.ts` + `packages/sdk-core/src/extension-source.ts`
-- OpenAPI: `node_modules/@spree/docs/dist/api-reference/store.yaml`. Admin and Seller specs are at `/openapi/api-reference/{admin,seller}.yaml` on the `spree-docs` MCP server, or `docs/api-reference/` in the spree/spree repo.
+- OpenAPI: `node_modules/@spree/docs/dist/api-reference/{store,admin,seller}.yaml` (`admin.yaml` and `seller.yaml` ship from 6.1). They are also at `/openapi/api-reference/{admin,seller}.yaml` on the `spree-docs` MCP server, in `docs/api-reference/` in the spree/spree repo, and from 6.1 at `/api/v3/<api>/openapi.yaml` on a running server.
+- Each package's own `AGENTS.md` and `CHANGELOG.md` in `node_modules/@spree/{sdk,admin-sdk,seller-sdk}/`
 - Related skills: `spree-api-v3`, `spree-resource` (OpenAPI for custom endpoints), `spree-mcp`, `spree-storefront`, `spree-checkout`, `spree-events-webhooks`, `spree-auth-permissions`, `spree-marketplace`.

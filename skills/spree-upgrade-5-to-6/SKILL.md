@@ -11,7 +11,9 @@ For the wider picture — what Spree 6 is now (headless, Docker backend, TypeScr
 
 The upgrade is: **preconditions → gems → migrations → backfills → code fixes → behavioral review.** Budget real time for the last two; the rake part is the easy part.
 
-Generic mechanics (`spree upgrade` flags, `STEP=`, production release phase) are in the **spree-upgrade** skill. This skill is the 6.0-specific playbook.
+Generic mechanics (`spree upgrade` flags, `STEP=`, running the steps in production) are in the **spree-upgrade** skill. This skill is the 6.0-specific playbook.
+
+Spree 6.1 is out, and its guide asks you to be on 6.0 first. Land on 6.0 (keep the Spree gems on 6.0 in the Gemfile), finish this playbook, then follow the "6.0 → 6.1" section of **spree-upgrade**.
 
 ## 1. Preconditions — do these before touching the Gemfile
 
@@ -47,8 +49,8 @@ Generic mechanics (`spree upgrade` flags, `STEP=`, production release phase) are
 ## 2. Run the upgrade
 
 ```bash
-# create-spree-app (ejected dev stack; Rails app in server/, older projects backend/)
-spree upgrade
+# create-spree-app (Rails app in server/, older projects backend/)
+spree upgrade                     # with no terminal: spree upgrade --yes
 spree upgrade --plan              # after the gem bump: list every step
 
 # classic Rails app / no CLI
@@ -58,7 +60,7 @@ DRY_RUN=1 bundle exec rake spree:upgrade
 CONFIRM_NO_PEPPER=true bundle exec rake spree:upgrade
 ```
 
-Production: deploy runs `db:migrate`, then the release phase runs `bundle exec rake spree:upgrade` (pass `CONFIRM_NO_PEPPER=true` there too if applicable). Take a maintenance window — in-flight checkouts are converted into carts by the backfills.
+Production: deploy runs `db:migrate`, then run `bundle exec rake spree:upgrade` once from the command line, not from a deploy script (pass `CONFIRM_NO_PEPPER=true` there too if applicable). Take a maintenance window — in-flight checkouts are converted into carts by the backfills.
 
 ## 3. What the 5.6 → 6.0 manifest runs (in order)
 
@@ -136,7 +138,7 @@ grep -rnE "ReturnAuthorization|CustomerReturn|Reimbursement|ReturnItem" app conf
 grep -rnE "_service\s*=" config
 ```
 
-Deprecated-but-working names (Shipment, ShippingMethod, Taxon, metafields, `firstname`, `Spree.user_class`, …) log `Spree::Deprecation` warnings — fix them now; they're removed in 6.1. Run the suite with deprecations visible and treat each warning as a to-do.
+Deprecated-but-working names (Shipment, ShippingMethod, Taxon, metafields, `firstname`, `Spree.user_class`, …) log `Spree::Deprecation` warnings — fix them now; Ruby names are removed in 6.3, and Store API fields and webhook event names in 6.5. Run the suite with deprecations visible and treat each warning as a to-do.
 
 ## 5. Behavioral review checklist
 
@@ -144,15 +146,15 @@ These don't raise — they change what happens. Walk through each.
 
 - [ ] **Completed carts are read-only.** Post-checkout edits belong to the `Spree::Order`. Anything that mutated an order after completion through cart APIs must move to order-side admin services.
 - [ ] **`line_item.order` may be nil.** LineItem, Fulfillment, Payment, TaxLine, Discount, Fee and StockReservation have `cart_id` + `order_id` (exactly one set). Use `#owner`.
-- [ ] **Statuses are derived.** `payment_status` / `fulfillment_status` are written only by `Spree::Orders::UpdateStatuses`; direct assignment is overwritten. `payment_state`/`shipment_state`/`state` are read aliases until 6.1. Order filter: `q[status_eq]=placed`.
+- [ ] **Statuses are derived.** `payment_status` / `fulfillment_status` are written only by `Spree::Orders::UpdateStatuses`; direct assignment is overwritten. `payment_state`/`shipment_state`/`state` are read aliases until 6.3. Order filter: `q[status_eq]=placed`.
 - [ ] **Placed orders are money-frozen.** Recalculation re-sums typed rows; it never regenerates them. Post-placement money edits go through `Spree::Orders::Discounts::*` / `Orders::Fees::*`.
-- [ ] **5.x extensions call Order names on carts.** Gateway gems written when a cart was an incomplete order call `promo_total`, `item_count`, `shipments`, `user`, `available_payment_methods` … on `Spree::Cart`. Those deprecated names now warn and forward on Cart as well as Order until 6.1 (see the grep recipes). Watch the deprecation log and update the gem.
+- [ ] **5.x extensions call Order names on carts.** Gateway gems written when a cart was an incomplete order call `promo_total`, `item_count`, `shipments`, `user`, `available_payment_methods` … on `Spree::Cart`. Those deprecated names now warn and forward on Cart as well as Order until 6.3 (see the grep recipes). Watch the deprecation log and update the gem.
 - [ ] **Free gifts don't count toward thresholds.** A `create_line_items` gift no longer counts toward `item_total` rules or the base of a percentage-off order discount, including its own promotion's threshold. "Spend over $100, get a gift" takes the gift back once the paid items fall to $100.
 - [ ] **Cancel is final.** No `resume` for orders or fulfillments; `order.resumed` / `fulfillment.resumed` events are gone. A fully recalled order reads `fulfillment_status: unfulfilled`.
 - [ ] **`Spree::Store.default` can be `nil`.** Set `Spree::Current.store` in jobs, rake tasks, seeds and tests that run outside a request; ensure a default store exists before creating store-scoped records.
 - [ ] **`belongs_to` is required by default** in anything inheriting `Spree::Base` — including your own models. Add `optional: true` where blank is legitimate. The error reads "must exist", not "can't be blank" (fix assertions and clients parsing 422 `details`).
-- [ ] **Storefront contract.** `requirements[]` entries carry `{ step, field, code, message }`; the delivery requirement is `field: 'delivery_method'`, `code: 'delivery_method_required'`. Rich-text reads return plain text plus `*_html` (`description_html`, `internal_note_html`) — hydrate editors from `*_html`. Cart `number` mirrors the prefixed `cart_` ID for one release.
-- [ ] **Webhooks/events.** Subscribe to `order.placed` (`order.completed` is a deprecated alias until 6.1). `report.*`, `order.resumed`, `fulfillment.resumed` are removed. New: `return.*`, `exchange.*`, `claim.*`, `digital_asset.*`, `digital_link.downloaded`.
+- [ ] **Storefront contract.** `requirements[]` entries carry `{ step, field, code, message }`; the delivery requirement is `field: 'delivery_method'`, `code: 'delivery_method_required'`. Rich-text reads return plain text plus `*_html` (`description_html`, `internal_note_html`) — hydrate editors from `*_html`. Cart `number` mirrors the prefixed `cart_` ID until 6.5.
+- [ ] **Webhooks/events.** Subscribe to `order.placed` (`order.completed` is a deprecated alias until 6.5). `report.*`, `order.resumed`, `fulfillment.resumed` are removed. New: `return.*`, `exchange.*`, `claim.*`, `digital_asset.*`, `digital_link.downloaded`.
 - [ ] **Rich-text allowlist** narrowed (see preconditions). Content is re-sanitized on next save.
 - [ ] **Digital downloads** answer `302` to a short-lived signed URL (≤ 1 hour, `digital_asset_link_expire_time`). Clients must follow redirects. Customers now get a download-links email from `spree_emails` — suppress your own if you sent one.
 - [ ] **Custom field definitions are store-scoped.** Multi-store installs end up with all definitions on the default store; recreate them per store. Product CSV columns use the `custom_field.` prefix (was `metafield.`) and `product_type` (was `shipping_category`).
@@ -169,7 +171,7 @@ These don't raise — they change what happens. Walk through each.
 - **`migrate_users_to_customers` aborts by design** without `CONFIRM_NO_PEPPER=true` once Devise is gone. Confirm no pepper was used rather than forcing it.
 - **Overriding a `*_service` DI key does nothing now.** Legacy writes like `Spree::Dependencies.carts_complete_service = 'MyComplete'` are stashed, not applied. Move to the `*_workflow` key (subclass the shipped workflow) or, better, a `Spree.hooks.register` handler — see **spree-dependencies** and **spree-workflows**.
 - **`Spree::Product.additional_permitted_attributes << :x` raises `FrozenError`.** Use `+= [:x]`.
-- **Legacy tables stay until 6.1** (`spree_adjustments`, return-authorization tables, `spree_state_changes`, `spree_log_entries`, `spree_users`, Action Text rows) as rollback sources. Export anything you want to keep before 6.1.
+- **Legacy tables stay until 6.3** (`spree_adjustments`, return-authorization tables, `spree_state_changes`, `spree_log_entries`, `spree_users`, Action Text rows) as rollback sources. Upgrading to 6.1 does not drop them. Export anything you want to keep before 6.3.
 
 ## Where to read further
 

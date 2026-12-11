@@ -8,7 +8,9 @@ Every event below reaches both subscribers and webhook endpoints. Payloads are t
 
 | Resource | Events |
 |---|---|
-| Order (`or_`) | lifecycle, `order.placed`, `order.paid`, `order.fulfilled`, `order.delivered`, `order.canceled`, `order.approved`, `order.resend_confirmation_email`, `order.resend_digital_links_email` |
+| Order (`or_`) | lifecycle, `order.placed`, `order.paid`, `order.fulfilled`, `order.delivered`, `order.canceled`, `order.approved`, `order.resend_confirmation_email`, `order.resend_digital_links_email`, `order.invoice_requested` (6.1) |
+| Order change (6.1) | lifecycle, `order_change.requested`, `.confirmed`, `.canceled` |
+| Invoice (6.1) | lifecycle, `invoice.sent` (`invoice.created` fires for every invoice, receipt or credit note, uploaded or generated) |
 | Cart (`cart_`) | lifecycle only — a checked-out cart's order carries `cart_id` |
 | Order group | lifecycle, `order_group.completed` (every order of a multi-seller checkout placed; carries the purchase's `notify_customer` — the child `order.placed` events are sent with `notify_customer: false`, so send split-checkout confirmations from this event) |
 | Line item | lifecycle |
@@ -21,7 +23,7 @@ Every event below reaches both subscribers and webhook endpoints. Payloads are t
 | Payment session | lifecycle, `payment_session.processing`, `.completed`, `.failed`, `.canceled`, `.expired` |
 | Payment setup session | lifecycle, `payment_setup_session.processing`, `.completed`, `.failed`, `.canceled`, `.expired` |
 | Refund | lifecycle, `refund.requested`, `refund.failed` |
-| Gift card | lifecycle, `gift_card.redeemed`, `gift_card.partially_redeemed`, `gift_card.canceled` |
+| Gift card | lifecycle, `gift_card.issued` (6.1, a card bought as a product), `gift_card.redeemed`, `gift_card.partially_redeemed`, `gift_card.canceled` |
 | Gift card batch, store credit | lifecycle |
 
 ## Fulfillment, inventory, post-purchase
@@ -44,7 +46,11 @@ Every event below reaches both subscribers and webhook endpoints. Payloads are t
 
 | Resource | Events |
 |---|---|
-| Product (`prod_`) | lifecycle, `product.activated`, `.archived`, `.drafted`, `.out_of_stock`, `.back_in_stock`, `.proposed`, `.approved`, `.rejected` (last three: marketplace submissions) |
+| Product (`prod_`) | lifecycle, `product.activated`, `.archived`, `.drafted`, `.out_of_stock`, `.back_in_stock`, `.proposed`, `.approved`, `.rejected` (last three: marketplace submissions), `product.published`, `.unpublished` (6.1; `metadata.channel_id`) |
+| Category, collection | `category.published`, `.unpublished`, `collection.published`, `.unpublished` (6.1; `metadata.channel_id`; they follow the publishing window) |
+| Category and collection membership | `product_category.created`, `.deleted`, `product_collection.created`, `.deleted` |
+| Price list (6.1) | `price_list_product.created`, `.deleted` (a product joined or left the list); `price_list_price.created`, `.updated`, `.deleted` (one per variant, currency and quantity tier) |
+| Catalog assortment (6.1) | `catalog_product.created`, `.deleted` |
 | Variant, price, media, catalog, promotion | lifecycle |
 | Product submission | lifecycle |
 | Digital asset | lifecycle |
@@ -54,7 +60,7 @@ Every event below reaches both subscribers and webhook endpoints. Payloads are t
 
 | Resource | Events |
 |---|---|
-| Customer (`cust_`) | `user.created`, `user.updated`, `user.deleted`, `customer.password_reset_requested` (carries the reset token — delivered only to endpoints that list it by name, never via `*`/`customer.*`), `customer.password_reset`, `customer.anonymized`. There is no `customer.created`/`updated`/`deleted` |
+| Customer (`cust_`) | `user.created`, `user.updated`, `user.deleted`, `customer.password_reset_requested` (carries the reset token — delivered only to endpoints that list it by name, never via `*`/`customer.*`), `customer.password_reset`, `customer.anonymized`, `customer.email_changed` (6.1; staff changed the address, `metadata.previous_email`). There is no `customer.created`/`updated`/`deleted` |
 | Admin / seller users | no lifecycle events; `admin_user.password_reset_requested` and `seller_user.password_reset_requested` exist but are never delivered to webhooks |
 | Wishlist, wishlist item | lifecycle |
 | Newsletter subscriber | lifecycle, `newsletter_subscriber.subscription_requested`, `.verified`, `.unsubscribe_requested` |
@@ -87,7 +93,7 @@ Every event below reaches both subscribers and webhook endpoints. Payloads are t
 - `webhook.test` — synthetic, only sent by "Send test" / `endpoint.send_test!`.
 - `store.updated` — each time the store's settings are saved, a translation or the logo included (from 6.0.6). `data` is the Store API store, the shape `store.get()` returns, so a storefront expires its cached store data on it. The store publishes no other event.
 
-## Deprecated aliases (dual-published until 6.1; only `order.completed` carries `metadata.deprecated_alias_of`)
+## Deprecated aliases (dual-published until 6.5; only `order.completed` carries `metadata.deprecated_alias_of`)
 
 | Old | New |
 |---|---|

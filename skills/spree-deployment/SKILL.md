@@ -1,6 +1,6 @@
 ---
 name: spree-deployment
-description: Use when deploying a Spree 6 application to production or scaling it — Docker image builds, Render/AWS/Railway/Kubernetes/VPS, required environment variables, Solid Queue (jobs in Puma vs a dedicated `bin/jobs` worker), Solid Cache, optional Sidekiq/Redis, the Mission Control `/jobs` dashboard, serving the React dashboard at `/dashboard` or from a static host, migrations on boot and `spree:upgrade`, S3/R2 storage, CDN_HOST, Meilisearch, PostgreSQL/MySQL/SQLite, and observability (spree_opentelemetry, Sentry). Common phrasings include "deploy Spree", "Spree Docker image", "spree build --production", "Render deploy", "Spree environment variables", "split the worker", "SOLID_QUEUE_IN_PUMA", "jobs not running", "/jobs dashboard locked", "dashboard 404 in production", "images point at localhost", "S3 setup", "Sidekiq instead of Solid Queue", "OpenTelemetry tracing". Spree-specific bits only — generic Rails deployment is out of scope.
+description: Use when deploying a Spree 6 application to production or scaling it — Docker image builds on the Spree base image (`spree-base`), Render/AWS/Railway/Kubernetes/VPS, required environment variables, Solid Queue (jobs in Puma vs a dedicated `bin/jobs` worker), Solid Cache, optional Sidekiq/Redis, the Mission Control `/jobs` dashboard, serving the React dashboard at `/dashboard` or from a static host, migrations on boot, the CLI inside the image, S3/R2 storage, CDN_HOST, Meilisearch, PostgreSQL/MySQL/SQLite, and observability (spree_opentelemetry, Sentry). Common phrasings include "deploy Spree", "Spree Docker image", "spree build --production", "docker build --pull", "Render deploy", "Spree environment variables", "split the worker", "SOLID_QUEUE_IN_PUMA", "jobs not running", "/jobs dashboard locked", "dashboard 404 in production", "images point at localhost", "S3 setup", "Sidekiq instead of Solid Queue", "OpenTelemetry tracing". Spree-specific bits only — generic Rails deployment is out of scope.
 ---
 
 # Deploying Spree
@@ -24,16 +24,34 @@ Start combined; every step up is configuration, not code.
 
 ```bash
 spree eject                                    # once — materializes server/ incl. its production Dockerfile
-spree build --production                       # → <project>-spree:latest
+spree build --production                       # → <project>-spree:latest; always fetches the newest base image
 spree build --production --tag registry.example.com/my-store:v42
 
-# without the CLI, from the project root:
-docker build . -f server/Dockerfile -t my-store
+# without the CLI, from the project root (--pull, or Docker reuses the base image it already has):
+docker build --pull . -f server/Dockerfile -t my-store
 ```
 
-Build from the **project root** as context: the Dockerfile detects `server/` (Rails) and `apps/dashboard/` (your customized dashboard) and bakes your dashboard build into the image. Without `apps/dashboard/`, the stock dashboard is baked in. `spree build --production` recognizes the layout-aware Dockerfile by its `.spree-custom-app` marker (`.spree-custom-dashboard` in the first release); without either it falls back to building with `server/` as the context. So if your `server/Dockerfile` predates this layout support, update it from the spree-starter template — otherwise you ship the stock dashboard over your customized one.
+Build from the **project root** as context: the Dockerfile finds `server/` (Rails) and `apps/dashboard/` (your customized dashboard) and bakes your dashboard build into the image. Without `apps/dashboard/`, the stock dashboard is baked in. `spree build --production` recognizes a Dockerfile on the Spree base image, and the older layout-aware one by its `.spree-custom-app` marker (`.spree-custom-dashboard` in the first release); without either it falls back to building with `server/` as the context. So if your `server/Dockerfile` predates both, move it onto the base image (below) — otherwise you ship the stock dashboard over your customized one.
 
 Uncustomized stores can run the official multi-arch image `ghcr.io/spree/spree:<version>` directly.
+
+### The Spree base image (from Spree 6.1)
+
+A project's `server/Dockerfile` is a few lines on top of `ghcr.io/spree/spree-base`, an image Spree maintains. It holds Ruby, Node.js, the system libraries and the `spree` CLI, and none of your code or gems.
+
+| Image | Used for |
+|---|---|
+| `ghcr.io/spree/spree-base:6` | The final stage of your production image |
+| `ghcr.io/spree/spree-base:6-build` | The build stage, and the container `spree dev` runs an ejected project in |
+
+- **Spree publishes its images only at `ghcr.io/spree`** (`ghcr.io/spree/spree`, `ghcr.io/spree/spree-base`). Always write the registry host. A bare name such as `spree/spree` points at Docker Hub, where nothing is maintained by Spree.
+- The tag is the Spree major: `spree-base:6` serves every Spree 6 release. In the Dockerfile, `spree-image-build gems` installs your gems, and `spree-image-build app /src` copies the Rails app in, builds the dashboards and precompiles assets. Don't add build steps of your own for those.
+- **Security fixes arrive by rebuilding.** Spree rebuilds the base image every week. Build the production image with a pull in CI and on deploy: `spree build --production` always pulls; plain Docker needs `--pull`. A CI runner or host that keeps a Docker cache keeps the old base image without it.
+- In development, `spree build` pulls the newer build image for an ejected project. `spree dev` says when the registry has a newer one.
+- **System packages** go in the final stage of `server/Dockerfile`: `USER root`, `apt-get install`, then `USER 1000:1000`. A package a gem needs to compile also goes in the build stage.
+- **Pin a build** with a dated tag, which never moves: `--build-arg SPREE_BASE=ghcr.io/spree/spree-base:6-202611160323`. A pinned project gets no fixes until the tag changes.
+- **Projects created before 6.1** have a longer, self-contained Dockerfile. It keeps working. `spree upgrade` replaces it and the development compose file with the stock ones; `--no-base-image` keeps yours (see `spree-upgrade`).
+- Verify an image: `gh attestation verify oci://ghcr.io/spree/spree-base:6 --repo spree/spree`.
 
 ## Environment variables
 
@@ -68,8 +86,24 @@ Puma: `PORT` (3000), `RAILS_MAX_THREADS` (3), `WEB_CONCURRENCY` (1; `auto` = one
 - The image entrypoint (`bin/docker-entrypoint`) runs `bin/rails db:prepare` **only when the container command is the Rails server** — creates + seeds on first boot, migrates on later boots. `bin/jobs` workers don't migrate.
 - **First boot:** run it once before scaling out — a release/init job running `bin/rails db:prepare`, or a single web replica. Rails' migration advisory lock (PostgreSQL/MySQL) serializes migrations only, not database creation, schema load or seeding, so replicas racing on an empty database can collide or double-seed.
 - **Later boots:** several web replicas migrating at once is fine on PostgreSQL/MySQL (the advisory lock). If your platform has a release/pre-deploy phase and you want failed migrations to block the rollout, run `bin/rails db:migrate` there instead.
-- After upgrading Spree gems, run the data backfills once per environment: `bin/rails spree:upgrade` (idempotent; `DRY_RUN=1` to preview). The entrypoint does **not** run it — use a release command or one-off task. See the `spree-upgrade` skill.
+- After upgrading Spree, run the upgrade steps once per environment, from the command line, after the new release is deployed: `spree upgrade` inside the image (below), or `bin/rails spree:upgrade` (idempotent; `DRY_RUN=1` to preview). The entrypoint does **not** run it, and it doesn't belong in a deploy script. See the `spree-upgrade` skill.
 - No default admin exists. Seeding prints a one-time setup link; print it again with `bin/rails spree:setup:token`.
+
+### Operations inside the deployed image
+
+An image built on the Spree base image has the `spree` CLI inside. The image sets `SPREE_CLI_RUNNER=direct`, so the CLI runs commands in the container itself and needs no `docker-compose.yml`. Only the operations commands work there:
+
+| Command | Runs inside the image |
+|---|---|
+| `spree migrate` | Pending migrations already in the image. It copies none from the gems |
+| `spree migrate:status`, `spree migrate:rollback` | As on your machine |
+| `spree task <name>` | The Spree task, e.g. `spree task search:reindex` |
+| `spree upgrade` | Only the post-deploy upgrade steps, with `--plan`, `--step` and `--to` |
+| `spree console` | The Rails console |
+| `spree seed` | The seeds |
+| `spree exec <command>` | The command, unchanged |
+
+Every other command needs the project's source, so it stops and tells you to run it on your machine. An image that is not built on the base image has no CLI: use `bin/rails` there.
 
 ## Background jobs (Solid Queue)
 
@@ -79,14 +113,17 @@ Puma: `PORT` (3000), `RAILS_MAX_THREADS` (3), `WEB_CONCURRENCY` (1; `auto` = one
 - `config/recurring.yml` is Solid Queue's cron. The template schedules (production only):
   - `Spree::StockReservations::ExpireJob` — every minute (releases expired checkout holds)
   - `Spree::Orders::FinalizeStaleDraftsJob` — every 5 minutes (finishes orders whose payment succeeded but whose completion never committed; never refunds)
+  - `Spree::Publications::AnnounceJob` — every 5 minutes (from 6.1; sends the `published` / `unpublished` events of products, categories and collections whose publishing window opened or closed on schedule)
   - `Spree::Carts::ReapExpiredJob` — hourly (deletes abandoned carts past expiry; carts with a live payment are kept)
   - `Spree::Collections::RegenerateTimeBasedJob` — hourly (automatic collections with time-based rules)
+  - `Spree::Collections::RegenerateAllJob` — daily (from 6.1; rebuilds the rule-based membership of every collection, as a safety net)
+  - `Spree::Integrations::PurgeLogsJob` — daily (from 6.1; deletes integration call logs older than `Spree::Config.integration_log_retention_days`, 30 by default)
   - `spree:price_history:prune` rake task (via a `command:` entry) — daily (EU Omnibus retention, per store)
   - `Spree::SellerPayouts::SweepDueJob` — daily (marketplace payouts; run it daily regardless of seller payout intervals — due-ness is decided per seller)
   - `Spree::SellerTransfers::ExecutePendingDueJob` — hourly (retries refused seller transfers)
   - Solid Queue finished-job and Solid Cable message cleanup — hourly
 
-  The marketplace jobs are no-ops on a store without sellers — keep them. If your project predates any entry, copy it from the spree-starter `config/recurring.yml`.
+  The marketplace jobs are no-ops on a store without sellers — keep them. If your project lacks an entry, run `spree task install:recurring_jobs` in development (`bin/rails spree:install:recurring_jobs` without the CLI), then review and commit the file. It only adds, at the end of the `production:` section, and a job left in the file as a comment stays out. From 6.1 `spree upgrade` runs it as its last step. On a deployed server it changes nothing and fails while a job is missing.
 - Split mode: add a service running `bin/jobs` with the same env (`DATABASE_URL`, `SECRET_KEY_BASE`, `RAILS_HOST`), raise `JOB_THREADS` there, scale with `JOB_CONCURRENCY` or more replicas, and set `SOLID_QUEUE_IN_PUMA=false` on web. On a split deployment set `SPREE_IMPORT_JOB_CONCURRENCY` explicitly on **web** — the cap is computed by the process that enqueues the import.
 
 ### Mission Control (`/jobs`)
@@ -105,7 +142,7 @@ config.active_job.queue_adapter = :sidekiq
 ```
 
 - `config/sidekiq.yml` must list **every** queue you assigned via `Spree.queues` plus `default`, `mailers`, and the `active_storage_*` queues — Sidekiq has no `"*"` catch-all, so an unlisted queue never runs.
-- Move `recurring.yml` schedules to `config/schedule.yml` (sidekiq-cron). sidekiq-cron schedules jobs, not commands, so wrap the `spree:price_history:prune` task in a small job (`Rails.application.load_tasks` unless defined, then `Rake::Task[...].tap(&:reenable).invoke`).
+- Move `recurring.yml` schedules to `config/schedule.yml` (sidekiq-cron). `spree task install:recurring_jobs` never writes to that file: it prints the missing Spree jobs with their cron lines for you to add. sidekiq-cron schedules jobs, not commands, so wrap the `spree:price_history:prune` task in a small job (`Rails.application.load_tasks` unless defined, then `Rake::Task[...].tap(&:reenable).invoke`).
 - Mount `Sidekiq::Web` behind auth instead of Mission Control; run `bundle exec sidekiq` as its own service with `RAILS_MAX_THREADS >= SIDEKIQ_CONCURRENCY`; drop `SOLID_QUEUE_IN_PUMA`.
 
 ## Cache
@@ -164,7 +201,9 @@ Env: `MEILISEARCH_URL` (default `http://localhost:7700`), `MEILISEARCH_API_KEY`.
 | Uploads vanish after redeploy | Local disk storage on an ephemeral filesystem |
 | No emails in production | `SMTP_HOST` unset |
 | Search returns nothing on Meilisearch | Index never built — run `spree:search:reindex` |
-| Checkout stock held forever / sellers never paid | `recurring.yml` entries missing or not in the `production:` key, or you moved to Sidekiq without porting them |
+| Checkout stock held forever / sellers never paid / scheduled publications send no event | `recurring.yml` entries missing or not in the `production:` key (`DRY_RUN=1 bin/rails spree:install:recurring_jobs` lists them), or you moved to Sidekiq without porting them |
+| Image still has old system packages after a rebuild | Built without `--pull`, so Docker reused its cached copy of the base image |
+| `docker pull spree/spree` is not the Spree image | Spree images are only at `ghcr.io/spree` — write the registry host |
 | Store data looks half-migrated after a gem bump | `spree:upgrade` not run |
 | Boot log: `[Spree] Active Record encryption is not fully configured` | `ACTIVE_RECORD_ENCRYPTION_*` unset (or not read into `config.active_record.encryption`) — secrets are being stored in plaintext |
 | Webhook secrets / gateway customers unreadable after a deploy | Encryption keys changed or missing on this environment, or encryption enabled without first encrypting existing rows (see `spree-security`) |

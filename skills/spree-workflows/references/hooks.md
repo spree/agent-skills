@@ -255,3 +255,23 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 |---|---|---|---|---|---|
 | `variants.create` | `Spree::Variants::Create` | `validate` (V)<br>`after_create` (L) | `variant_create_workflow` | `product:, attributes: {}` | `variant` |
 | `variants.update` | `Spree::Variants::Update` | `validate` (V)<br>`after_update` (L) | `variant_update_workflow` | `variant:, attributes: {}` | — |
+
+## Added in Spree 6.1
+
+| Workflow key | Class | Hooks | DI key | `perform` keywords |
+|---|---|---|---|---|
+| `categories.create` | `Spree::Categories::Create` | `validate` (V)<br>`after_create` (L) | `category_create_workflow` | `store:, attributes: {}` |
+| `categories.update` | `Spree::Categories::Update` | `validate` (V)<br>`after_update` (L) | `category_update_workflow` | `category:, attributes: {}` |
+| `collections.create` | `Spree::Collections::Create` | `validate` (V)<br>`after_create` (L) | `collection_create_workflow` | `store:, attributes: {}` |
+| `collections.update` | `Spree::Collections::Update` | `validate` (V)<br>`after_update` (L) | `collection_update_workflow` | `collection:, attributes: {}` |
+| `gift_cards.issue_from_order` | `Spree::GiftCards::IssueFromOrder` | `after_issue` (L) | `gift_card_issue_from_order_workflow` | `order:, paid: false` |
+| `invoice_requests.create` | `Spree::InvoiceRequests::Create` | `validate` (V)<br>`after_create` (L) | `invoice_request_create_workflow` | `order:, customer: nil, company_name: nil, tax_id: nil, billing_address_params: nil` |
+| `invoices.create` | `Spree::Invoices::Create` | `validate` (V)<br>`after_create` (L) | `invoice_create_workflow` | `parent:, attributes:, uploaded_by: nil, source: 'uploaded', issuer: nil` |
+| `order_changes.begin` | `Spree::OrderChanges::Begin` | `after_begin` (L) | `order_change_begin_workflow` | `order:, requested_by: nil, post_sale_record: nil, metadata: {}` |
+| `order_changes.add_action` | `Spree::OrderChanges::AddAction` | `validate` (V) | `order_change_add_action_workflow` | `order_change:, kind:, …` |
+| `order_changes.request` | `Spree::OrderChanges::Request` | `after_request` (L) | `order_change_request_workflow` | `order_change:` |
+| `order_changes.confirm` | `Spree::OrderChanges::Confirm` | `before_confirm` (L, can still refuse)<br>`after_confirm` (L) | `order_change_confirm_workflow` | `order_change:, confirmed_by: nil` |
+| `order_changes.cancel` | `Spree::OrderChanges::Cancel` | `after_cancel` (L) | `order_change_cancel_workflow` | `order_change:, canceled_by: nil` |
+| `payment_sessions.return_payment` | `Spree::PaymentSessions::ReturnPayment` | `after_return` (L) | `payment_session_return_payment_workflow` | `payment_session:, reason: nil` |
+
+Create categories and collections through `categories.create` / `collections.create` (`Spree.category_create_workflow`, `Spree.collection_create_workflow`): they publish the record on every active channel, which a bare `create!` does not. To settle an order change's balance, subscribe to the `order_change.confirmed` event instead of using a hook.

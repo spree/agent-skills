@@ -39,6 +39,7 @@ Field syntax follows Rails' attribute parser, with Spree conventions applied:
 | You write | You get |
 |---|---|
 | `name:string` / `:text` / `:integer` / `:decimal` / `:boolean` / `:date` / `:datetime` | `null: false` column; presence validation for non-boolean fields |
+| `active:boolean` / `active:boolean{true}` | From 6.1 a boolean column defaults to `false`; set another default in braces |
 | `name:string:index` | Non-unique index |
 | `slug:string:uniq` | Unique index + uniqueness validation — scoped to `store_id` when the model is store-scoped (the default), plus `spree_base_uniqueness_scope` |
 | `brand:belongs_to` (or `:references`) | `belongs_to` with `class_name`, index, **no FK constraint**, `null: false` |
@@ -60,7 +61,7 @@ Field syntax follows Rails' attribute parser, with Spree conventions applied:
 | `--no-lifecycle-events` | on | By default the model calls `publishes_lifecycle_events` (`brand.created/updated/deleted` events for subscribers and webhooks). |
 | `--custom-fields` | off | Includes `Spree::HasCustomFields` + `Spree::Metadata` (merchant-defined custom fields + `metadata` JSON). |
 | `--paranoid` | off | `acts_as_paranoid` + `deleted_at` column/index; Admin serializer exposes `deleted_at`. |
-| `--id-prefix=br` | snake-cased class name | Prefixed-ID prefix (`brand_…` by default). Core uses short prefixes: `prod_`, `variant_`, `cart_`, `or_`, `py_`, `ful_`, `cust_`, `sl_`. |
+| `--id-prefix=br` | the lowercase letters of the model's name | Prefixed-ID prefix (`brand_…` by default; from 6.1 `SizeGuide` → `sizeguide_…`, without underscores or digits). **A prefix is lowercase letters only**: from 6.1 `has_prefix_id` raises at load time for one with an underscore or a digit, because a prefixed ID is read up to its first underscore. Core uses short prefixes: `prod_`, `variant_`, `cart_`, `or_`, `py_`, `ful_`, `cust_`, `sl_`. |
 | `--parent=Spree::Foo` | `Spree.base_class` | Parent class expression. |
 | `--permission-group=settings` | `catalog` | Where the `read_`/`write_` keys appear in the role editor and API-key scope picker (`orders`, `catalog`, `customers`, `settings`, … or your own lowercase identifier). |
 | `--skip-routes` | off | Don't touch routes. |

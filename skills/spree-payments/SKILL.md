@@ -7,6 +7,7 @@ description: Use when the user is working with Spree 6 payments — payment meth
 
 ```
 PaymentMethod (pm_, belongs_to :store)       — a configured way to pay (STI: SpreeStripe::Gateway, Spree::PaymentMethod::Check, …)
+  ├── PaymentMethodRule (pmrule_) × n          — when the method is offered at storefront checkout (6.1)
   ├── PaymentSession (ps_)                     — gateway-side session (e.g. Stripe PaymentIntent); owned by a cart or order
   ├── PaymentSetupSession (pss_)               — save a payment method for later (e.g. SetupIntent); belongs to a customer
   └── GatewayCustomer                          — provider customer id per customer (internal, encrypted at rest)
@@ -28,7 +29,7 @@ A payment is linked to its session by `payment.response_code == payment_session.
 | `pending` | Authorized, not captured |
 | `requested` | The provider accepted a capture or void and confirms it later by webhook (Adyen); capture, void and order cancel refuse it until the outcome arrives. `payment.requested_action` says which was asked |
 | `completed` | Captured — only these count toward what's paid |
-| `failed` | Gateway rejected it (retryable on the same row) |
+| `failed` | Gateway rejected it (retryable on the same row). From 6.1 it records why: `failure_kind` (Admin API, e.g. `insufficient_funds`), and `failure_category` in the Store API (`declined`, `action_required`, `incorrect_details`, `source_invalid`, `processing_error`). A declined card at checkout is kept as a `failed` payment, so skip `failed`, `void` and `invalid` payments when you list what paid for an order |
 | `void` | Voided |
 | `invalid` | Superseded by a newer checkout payment on the same cart (`has_invalid_status?` — `invalid?` is ActiveModel's). Payments on a placed or draft order never supersede each other, and one created with no amount defaults to what is left to pay |
 
@@ -65,8 +66,36 @@ In Ruby: `payment_method.resolved_capture_method`, `Spree.payment_capture_workfl
 | `storefront_visible` | `false` = staff-only (e.g. "Invoice" for admin-created orders). Replaces `display_on`. The Store API payment and payment-session endpoints accept only `active.storefront_visible` methods — a staff-only method's ID is a 404 there, not a loophole |
 | `capture_method` | Override, see above |
 | `preferences` | Gateway credentials — YAML in a plain text column, **not encrypted**; treat DB dumps as secret |
+| `rules` | Payment method rules (6.1, below). Returned only with `expand=rules` |
 
-Hooks to override on a subclass: `session_required?`, `setup_session_supported?`, `source_required?`, `available_for_order?(order)`, `available_for_store?(store)`, `payment_icon_name`. The Store API embeds `payment_methods` (with `session_required`) in the cart response.
+Hooks to override on a subclass: `session_required?`, `setup_session_supported?`, `unattended_payments_supported?`, `source_required?`, `available_for_order?(order)`, `available_for_store?(store)`, `remove_payment_source(source)`, `payment_icon_name`. The Store API embeds `payment_methods` (with `session_required` and, from 6.1, `public_preferences`) in the cart response.
+
+### Payment method rules (6.1)
+
+Rules decide whether a method is offered at **storefront** checkout. A method with no rules is offered everywhere; with rules, every rule must pass. The cart's list of payment methods and payment and session creation all apply them. Payments created through the Admin API or the dashboard ignore rules.
+
+| Rule (`type`) | Preferences | Passes when |
+|---|---|---|
+| `channel_rule` | `channel_ids` | The cart is on one of the channels |
+| `market_rule` | `market_ids` | The cart is in one of the markets |
+| `order_total_rule` | `min_totals`, `max_totals` (amounts keyed by currency) | The total is within the bounds for the cart's currency |
+| `customer_group_rule` | `customer_group_ids` | The customer belongs to one of the groups. Guests never pass once a group is listed |
+| `company_rule` | `company_ids`, `company_orders_only` | The cart is placed for a listed company or one of its divisions |
+
+```typescript
+await admin.paymentMethods.update('pm_xxx', {
+  rules: [                                                    // replaces the whole set
+    { type: 'channel_rule', preferences: { channel_ids: ['ch_wholesale'] } },
+    { type: 'order_total_rule', preferences: { min_totals: { EUR: '500.00' } } },
+  ],
+})
+const { data: ruleTypes } = await admin.paymentMethods.ruleTypes()   // the kinds a store accepts
+```
+
+- Use rules, not a custom `available_for_order?`, to limit a method by channel, market, total, customer group or company. The provider's own `available_for_order?` still runs first.
+- A custom rule subclasses `Spree::PaymentMethodRule`, implements `eligible?(purchase)` and is appended to `Spree.payment_method_rules`.
+- **Several accounts of one provider.** A store can hold more than one payment method of the same provider (one Stripe account for Europe, another for the United States). Give each a `market_rule` with markets that don't overlap: rules never choose between methods. The storefront loads the provider with the method's `public_preferences` (Stripe lists its publishable key there). A gem makes a preference public by listing it in `public_preference_keys`. While a store pays sellers through Stripe Connect, only one Stripe payment method may be active.
+- `installed` on `GET /api/v3/admin/payment_methods/types` is deprecated (removed in 6.6). Use `installed_count`.
 
 ### Installing a gateway
 
@@ -97,6 +126,8 @@ const result = await client.carts.complete(cart.id, opts)
 
 Session statuses: `pending`, `processing`, `completed`, `failed`, `canceled`, `expired` (no cancel endpoint — cancel/expire come from the provider or `expires_at`).
 
+**On a signed-in customer's cart, send the customer's JWT** (6.1): `{ token: jwt }`, with or without `spreeToken`. Creating, reading, updating and completing a payment session with the cart token alone answers `401` `authentication_required`, because the session is opened against the customer's profile at the provider. A customer JWT lasts one hour by default, so refresh it before the payment step. A guest's cart is unchanged: its token is enough.
+
 **Webhook-first completion.** The provider's webhook (`POST /api/v3/webhooks/payments/:payment_method_id`) is the authoritative signal: Spree finds the payment method by its prefixed ID alone (providers send no API key or store header), sets `Spree::Current.store` to the payment method's store, verifies the signature against that method's own secret synchronously (401 on failure), enqueues `Spree::Payments::HandleWebhookJob`, returns 200, then settles the payment and completes the cart via `Carts::Complete` — the job also runs in the payment method's store, so a non-default store's webhooks work without any host/header routing. Whichever of browser or webhook arrives first wins; the other is a no-op. Replays are handled in two layers: freshness belongs to the provider's signature scheme inside `parse_webhook_event` (Stripe's `Stripe::Webhook.construct_event` rejects timestamps older than 5 minutes — a custom gateway must enforce its provider's equivalent), and `Spree::Payments::HandleWebhook` is idempotent on the payment (a redelivery for an already-completed payment is a no-op under the order lock), so a replayed event can't pay or complete twice. Never treat a redirect back from the provider as proof of payment.
 
 ### Direct (Check, cash on delivery, bank transfer, PO) — `session_required? == false`
@@ -114,6 +145,8 @@ await client.carts.complete(cart.id, opts)
 ### Saved payment methods
 
 `client.customer.paymentSetupSessions.create({ payment_method_id }, { token: jwt })` → confirm with the provider SDK using `external_client_secret` → `.complete(id, { external_data: {} })` creates a `CreditCard`/`PaymentSource`. Requires a signed-in customer.
+
+Staff can add a payment with one of the customer's saved cards to a draft or unpaid order (the dashboard's **Add payment** dialog; `source_id` in the Admin API). From 6.1 this is offered only for payment methods whose `unattended_payments_supported?` is `true`: Stripe and Adyen are, PayPal is not. The Admin API answers `422` when a `source_id` is sent for any other method that needs a source, and reports the flag as `unattended_payments_supported` on a payment method.
 
 ## Building a custom payment method
 
@@ -188,19 +221,30 @@ end
 - `settle_payment!(captured:)` is the single settlement path shared by the confirm call and the webhook — it locks the owner, finds or creates the payment, and confirms it; it's safe to race.
 - Session transitions (`process`, `complete`, `fail`, `cancel`, `expire`) are non-raising compare-and-swap writes returning `false` when they lose a race; guards are `can_process?`, `can_complete?`, `can_fail?`…
 - For setup sessions: `setup_session_supported?`, `payment_setup_session_class`, `create_payment_setup_session(customer:, external_data:)`, `complete_payment_setup_session(setup_session:, params:)`.
+- **Charging a saved source with no buyer present (6.1).** A method that needs a payment source and charges saved cards in `authorize` and `purchase` must say so, or it leaves the admin's **Add payment** dialog:
+
+  ```ruby
+  def unattended_payments_supported?
+    true
+  end
+  ```
+
+  Methods that need no source (checks, bank transfers) are not affected.
+- **Say why a charge failed (6.1).** A failed `Spree::PaymentResponse` carries a `failure_kind`, which Spree records on the payment: `Spree::PaymentResponse.new(false, message, {}, failure_kind: :insufficient_funds, reason_code: decline_code)`. The six categories are `:declined` (default), `:action_required`, `:incorrect_details`, `:source_invalid`, `:fraud_suspected` and `:processing_error`; `Spree::PaymentResponse::FAILURE_KIND_GROUPS` lists every specific kind. Leave it out when unsure. In `parse_webhook_event`, name it under `metadata['failure_kind']` of a `:failed` result.
+- If your provider stores cards and offers them to the buyer itself, override `remove_payment_source(source)`. Spree calls it from a background job after a customer's saved card is removed.
 - Legacy card gateways subclass `Spree::Gateway` (ActiveMerchant-style `authorize`/`purchase`/`capture`/`void`/`credit` on a provider).
 
 Extend behaviour without subclassing via workflow hooks: `payments.process.validate`, `payments.capture.before_capture`, `payments.void.after_void`, `payment_sessions.complete.after_complete`, `payments.handle_webhook.after_handle` (`Spree.hooks.register('payments.capture.validate', ->(wf) { wf.reject!('…') if … })`). See `spree-workflows`.
 
 ## Refunds
 
-Refunds are Admin-only (no Store API route) and run through `Spree::Refunds::Create` (`Spree.refund_create_workflow`): the refund row commits first, then the gateway is credited; a clean gateway failure removes the uncredited row.
+Refunds are Admin-only (no Store API route) and run through `Spree::Refunds::Create` (`Spree.refund_create_workflow`): the refund row commits first, then the gateway is credited. From 6.1 **a refund the provider refuses is kept** as a refund with status `failed` and the provider's message in `failure_reason`, and `refund.failed` is published (before 6.1 the row was deleted). Refund lists include these rows. A failed refund never counts towards the refunded amount, so skip `failed` rows when you sum, and its amount can be refunded again.
 
 ```typescript
 await admin.orders.refunds.create('or_xxx', { payment_id: 'py_xxx', amount: '25.00', refund_reason_id: 'rr_xxx' })
 ```
 
-The param is `refund_reason_id` (older `@spree/admin-sdk` releases also accepted `reason_id`, which the API silently drops — the refund then falls back to the store's first refund reason).
+The param is `refund_reason_id` (older `@spree/admin-sdk` releases also accepted `reason_id`, which the API silently drops — the refund then falls back to the store's first refund reason). In the Admin API `amount` is required (6.1): a refund with no amount is refused instead of refunding everything left on the payment. To pay back a return, name it as `originator_id: 'ret_xxx'`: the refund is linked to the return, cannot exceed what the return is still owed, and marks the return refunded.
 
 ```ruby
 Spree.refund_create_workflow.call(payment: payment, amount: 25, reason: reason, refunder: admin_user)
@@ -221,9 +265,11 @@ Hooks: `refunds.create.validate`, `.before_refund`, `.after_refund`. Publishes `
 
 Both pay via `Spree::PaymentMethod::StoreCredit` and reduce the amount due, not the order total. Both are **applied** before the customer picks a payment method, never chosen as one: the store-credit method is excluded from `cart.payment_methods`, and `POST /carts/:id/payments` with it answers `payment_method_unavailable`. Collect whatever `amount_due` is left with a real method. A cart uses a gift card **or** store credit, never both (each apply refuses while the other is on the cart). A gift card's payment covers `min(spendable balance, total)` and is resized on every totals recalculation as delivery, discounts or tax move; it's released when nothing is left to pay. Item changes still unapply both (see `spree-checkout`). Workflows: `Spree.gift_card_apply_workflow` / `gift_card_remove_workflow` / `gift_card_redeem_workflow` / `gift_card_cancel_workflow`; `Spree.store_credit_apply_service` / `store_credit_remove_service`. Cancelling a gift card is refused once it has been spent against. A gift card's `code` is a bearer credential: Admin API responses show it in full only to callers holding `read_gift_cards` (masked to the last four characters elsewhere, e.g. on orders), the webhook delivery log stores it as `[REDACTED]`, and company members see it masked on colleagues' orders. Setting `customer_id` on a gift card through the Admin API needs `read_customers` too (403 `required_permission` otherwise). `Spree::StoreCreditCategory` / `StoreCreditType` are deprecated shells.
 
+**Selling gift cards (6.1).** A product with `gift_card: true` sells gift cards: each variant is a denomination, and its price is the card's face value. Such a product skips inventory tracking, tax, promotions, manual discounts and price lists, uses the store's digital delivery profile, and cannot belong to a seller. A cart that holds one cannot be paid with a gift card or store credit. The shopper names who the card is for when adding it: `client.carts.items.create(cart.id, { variant_id, quantity: 1, recipient: { email, name, message, send_at } }, opts)` (`send_at` at most 90 days ahead; without a `recipient` the code goes to the order's email). `Spree::GiftCards::IssueFromOrder` issues one card per unit once the order is paid in full, and each card publishes `gift_card.issued`. Canceling the order with a refund cancels the cards nobody has spent from. A line that issued cards cannot be removed from the order.
+
 ## Events
 
-`payment.completed`, `payment.paid`, `payment.captured`, `payment.voided`, `payment.refunded`, `payment.capture_requested`, `payment.capture_failed`, `payment.void_requested`, `payment.void_failed`, `refund.requested`, `refund.failed`, `order.paid` (order fully settled — also per child order on split marketplace checkouts), `payment_session.{processing,completed,failed,canceled,expired}`, `payment_setup_session.*`, `gift_card.*`. There is no gateway log table — for transaction forensics use `payment.gateway_dashboard_payment_url` or the `PaymentSession`'s `external_data`. See `spree-events-webhooks`.
+`payment.completed`, `payment.paid`, `payment.captured`, `payment.voided`, `payment.refunded`, `payment.capture_requested`, `payment.capture_failed`, `payment.void_requested`, `payment.void_failed`, `refund.requested`, `refund.failed`, `order.paid` (order fully settled — also per child order on split marketplace checkouts), `payment_session.{processing,completed,failed,canceled,expired}`, `payment_setup_session.*`, `gift_card.*` (`gift_card.issued` from 6.1). There is no gateway log table — for transaction forensics use `payment.gateway_dashboard_payment_url` or the `PaymentSession`'s `external_data`. A gateway's refusals are kept on the payment (6.1): `payment.gateway_processing_error_messages`, stored under `metadata['gateway_processing_errors']`, which only Spree writes. See `spree-events-webhooks`.
 
 ## Troubleshooting
 
@@ -231,6 +277,9 @@ Both pay via `Spree::PaymentMethod::StoreCredit` and reduce the amount due, not 
 - **Charged but no order**: the webhook should complete it — verify the webhook URL/secret at the provider and that jobs are running (Solid Queue / `/jobs`). Check `payment_session.status` and `cart.completed_at`.
 - **Webhook 401**: `parse_webhook_event` raised `WebhookSignatureError` — wrong secret, or you parsed a re-serialized body instead of `raw_body`.
 - **Direct payment rejected with `payment_session_required`**: that method needs the session flow.
+- **`401 authentication_required` on a payment session**: the cart belongs to a customer and the call sent only the cart token. Send the customer's JWT.
+- **A method is missing at checkout**: check its rules (`expand=rules`) against the cart's channel, market, total, customer groups and company.
+- **Your gateway left the admin's Add payment dialog after upgrading to 6.1**: define `unattended_payments_supported?`.
 - **Amount mismatch on session**: session created before delivery/coupon changed the total — update the session amount or create a new one.
 
 ## Where to read further

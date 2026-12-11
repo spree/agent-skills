@@ -166,3 +166,24 @@ Non-model tokens that look like prefixed IDs: API keys are `pk_…` (publishable
 | `wl_` | Spree::Wishlist |
 | `wi_` | Spree::WishlistItem |
 | `zone_` | Spree::Zone |
+
+## Added in Spree 6.1
+
+| Prefix | Model |
+|---|---|
+| `act_` | Spree::Activity |
+| `bent_` | Spree::BusinessEntity |
+| `cexcl_` | Spree::CollectionExclusion |
+| `cfchoice_` | Spree::CustomFieldChoice |
+| `cpub_` | Spree::CollectionPublication |
+| `ctgpub_` | Spree::CategoryPublication |
+| `gcr_` | Spree::GiftCardRecipient |
+| `intlog_` | Spree::IntegrationLog |
+| `invc_` | Spree::Invoice |
+| `ireq_` | Spree::InvoiceRequest |
+| `odoc_` | Spree::OrderDocument |
+| `ordchg_` | Spree::OrderChange |
+| `ordchga_` | Spree::OrderChangeAction |
+| `pmrule_` | Spree::PaymentMethodRule |
+
+From 6.1 a prefix is lowercase letters only: `has_prefix_id` raises at load time for one with an underscore or a digit.

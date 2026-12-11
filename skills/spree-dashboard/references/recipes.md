@@ -127,12 +127,12 @@ Define it as data (Settings → Custom fields, or the API); the product form's C
 
 ```bash
 spree api post custom_field_definitions --data '{
-  "resource_type": "Spree::Product", "namespace": "specs", "key": "tech_specs",
+  "resource_type": "product", "namespace": "specs", "key": "tech_specs",
   "label": "Technical specifications", "field_type": "long_text"
 }'
 ```
 
-Field types: `short_text`, `long_text`, `rich_text`, `number`, `boolean`, `json`. Replace the widget for one definition, keyed `namespace.key`:
+Field types: `short_text`, `long_text`, `rich_text`, `number`, `boolean`, `json`, and from 6.1 `date`, `date_time`, `choice`. `field_type` and `resource_type` cannot change after the definition is created. Replace the widget for one definition, keyed `namespace.key`:
 
 ```tsx
 import { type CustomFieldComponentProps, defineDashboardPlugin } from '@spree/dashboard'

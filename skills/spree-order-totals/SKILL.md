@@ -94,6 +94,8 @@ Spree::Orders::Fees::Create.call(order: order, attributes: { label: 'Handling', 
 
 Each of these services re-sums and then calls `order.update_statuses!`, because no event announces a moved total. A paid order that gains a fee reads `partially_paid`, and one cut below what was paid reads `overcharged` (`amount_due` floors at zero, so only the status says a refund is owed). A custom service that edits a placed order's money must make the same call. `Orders::Update` is all-or-nothing: if any item change in the request is refused, no line, quantity or address change is saved.
 
+**Order changes (6.1).** An edit of a placed order's items or manual discounts is an order change (`Spree::OrderChange`): a set of actions (`add_item`, `update_item`, `remove_item`, `add_discount`, `update_discount`, `remove_discount`) that is previewed, then applied in one go. Preview before you save: `admin.orders.orderChanges.preview('or_xxx', { actions })` returns the new `total`, `balance_delta` and `outstanding_balance`; `admin.orders.orderChanges.create('or_xxx', { actions, confirm: true })` applies it. Updating a placed order's `items` through `PATCH /api/v3/admin/orders/:id`, and the order discounts endpoints, create an order change too. Rules: no money moves on its own (collect or refund the difference from the order's payments), an order takes one change at a time (`order_change_in_progress`), a line keeps the price it was sold at, and drafts are edited directly. Refuse edits with the `order_changes.add_action.validate` hook; settle the balance from a subscriber on `order_change.confirmed`.
+
 Only `manual` discounts are editable — touching a `promotion` row fails (`422` via the API). Because tax is not re-estimated on a placed order, a manual discount does **not** reduce already-charged tax; handle tax corrections through your tax provider / a return.
 
 ## Custom fees and discounts: adjusters
@@ -165,7 +167,7 @@ cart.display_amount_due      // after gift cards / store credit
 
 ## Gotchas
 
-- **`discount_total` counts only `promotion` rows.** Manual discounts (and custom adjuster discounts) are in `adjustment_total` and `total` but not in `discount_total`. If your summary shows `discount_total` + `total`, a manual discount looks like a missing amount — show `item_total + delivery_total + fee_total + additional_tax_total − total` as "Discounts", or list `Spree::Discount` rows.
+- **`discount_total` counts only `promotion` rows.** Manual discounts (and custom adjuster discounts) are in `adjustment_total` and `total` but not in `discount_total`. If your summary shows `discount_total` + `total`, a manual discount looks like a missing amount — show `item_total + delivery_total + fee_total + additional_tax_total − total` as "Discounts", or list `Spree::Discount` rows. From 6.1 a placed order lists its manual discounts under `manual_discounts` in the Store API, so a storefront can show them and the amounts add up to the total.
 - **Never write totals columns directly** (`update_column(:total, …)`) — the next recalculation overwrites them. Write rows, then call `recalculate_totals!` / the order services.
 - **Never create `TaxLine` rows by hand.** They're replace-all per item by the provider; yours vanish on the next estimate.
 - **Changing items unapplies gift cards and checkout store credit** (`Spree::Carts::Recalculate`) — re-apply after edits. A plain totals recalculation (delivery, discounts, tax moving) keeps the gift card and resizes its payment to the new total instead.

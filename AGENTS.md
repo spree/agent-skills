@@ -15,7 +15,7 @@ If you're running in **any other tool**: read this file, then dive into the rele
 Spree Commerce 6 is an open-source, self-hosted, headless commerce platform. People choose it because they can customize and extend it without forking.
 
 - **Fully headless.** Every feature is reached through three REST APIs under `/api/v3/` (Store, Admin, Seller), each with an OpenAPI spec and a TypeScript SDK. The backend renders no pages.
-- **The backend runs in Docker.** A project starts from the prebuilt image `ghcr.io/spree/spree`: pull it and run it, there is no backend to build first. `spree eject` switches to building from `server/` when backend code has to change.
+- **The backend runs in Docker.** A project starts from the prebuilt image `ghcr.io/spree/spree`: pull it and run it, there is no backend to build first. `spree eject` switches to running from `server/` when backend code has to change. A project's own image builds on the Spree base image, `ghcr.io/spree/spree-base:6`. Spree images are published only at `ghcr.io/spree`, never on Docker Hub.
 - **TypeScript and Ruby.** The backend is Ruby; the dashboard, storefront, SDKs and CLI are TypeScript. A TypeScript developer can customize the React dashboard, handle typed webhook events and build on the SDKs without writing Ruby.
 - **Built for AI agents.** Every new store hosts an Admin MCP server (`/api/v3/admin/mcp`; an older one adds it with `spree add mcp`), `spree api` calls the Admin API from the terminal, and these skills, the offline `@spree/docs` package and the docs MCP server keep an agent on current APIs.
 - **One CLI.** `@spree/cli` (`spree`) creates, runs, extends and upgrades a project.
@@ -44,6 +44,8 @@ Users run Spree in their own infrastructure. Everything is opt-in customization.
 - **Side effects go in workflow hooks or event subscribers**, not `after_*` callbacks or decorators on business methods. `Spree.hooks.register('carts.complete.before_finalize', …)` for in-flow logic; `publish_event` + subscribers for reactions.
 - Money adjustments are typed rows: `Spree::TaxLine`, `Spree::Discount`, `Spree::Fee`. Prices are per currency: `variant.price_in(currency)` / `variant.set_price(currency, amount)`.
 - IDs are strings at the API surface (Stripe-style prefixed IDs); never `.to_i` an ID.
+- A prefixed ID's prefix is lowercase letters only: `has_prefix_id :sizeguide`. An underscore or a digit raises at load time (from 6.1).
+- Create categories and collections through `Spree.category_create_workflow` / `Spree.collection_create_workflow` (or the Admin API). A bare `create!` leaves them unpublished, so no storefront shows them (from 6.1).
 - `belongs_to` is required by default — declare `optional: true` where blank is legitimate.
 - Uniqueness validations use `scope: spree_base_uniqueness_scope` plus a DB index. Always pass `class_name` and `dependent` on associations.
 - Permit extra attributes on the model, inside `Rails.application.config.to_prepare` in an initializer: `Spree::Product.additional_permitted_attributes += [:brand_id]` (never `<<`).
@@ -92,15 +94,19 @@ spree add dashboard         # add apps/dashboard (also: spree add seller-dashboa
 spree task openapi:generate # write server/openapi/admin.yaml from the rswag integration specs
 spree sdk generate          # in an extension's npm package: typed client from its OpenAPI
 spree plugin new <name>     # scaffold a dashboard plugin (the gem half is a spree_extension >= 2.0 gem)
-spree eject | build [--production] | update
-spree upgrade [--plan]      # bundle update + migrate + spree:upgrade data steps
+spree eject [--fresh]       # run from server/ instead of the prebuilt image; keeps your data (--fresh: empty database)
+spree build [--production]  # pull the newer base image for development / build the production image
+spree upgrade [--plan]      # server + @spree/* packages + agent skills + migrations + upgrade steps
+                            #   run it as `npx @spree/cli@latest upgrade`; with no terminal add --yes;
+                            #   from Spree 6.1 it replaces server/Dockerfile and the dev compose file (--no-base-image keeps yours)
+spree docs <words>          # search the installed @spree/docs offline
 spree db:reset              # destructive — confirm with the user first
 spree open                  # open the dashboard in the browser
 spree api <verb> <path>     # call the Admin API from the terminal (see skills/spree-cli)
 spree auth login            # save a credentials profile for a remote store
 ```
 
-For the full command reference see `dist/developer/cli/quickstart.md` in the installed `@spree/docs` package.
+For the full command reference see `dist/developer/cli/commands.md` in the installed `@spree/docs` package (`dist/developer/cli/quickstart.md` before Spree 6.1). In an image built on the Spree base image, `spree migrate`, `spree task`, `spree upgrade`, `spree console`, `spree seed` and `spree exec` also work in production.
 
 ### Testing
 

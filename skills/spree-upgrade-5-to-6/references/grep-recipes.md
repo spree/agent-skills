@@ -2,7 +2,7 @@
 
 Pattern → what it means → what to do. Run from the Rails app root (`server/`, older create-spree-app projects `backend/`, classic apps the repo root) over `app config lib spec db/seeds.rb`, and separately over `apps/storefront`, `apps/dashboard` and any integration repos for the wire-format rows.
 
-Legend: **Removed** = raises `NameError`/`NoMethodError` now. **Deprecated** = still works with a `Spree::Deprecation` warning, removed in 6.1 — fix now anyway.
+Legend: **Removed** = raises `NameError`/`NoMethodError` now. **Deprecated** = still works with a `Spree::Deprecation` warning — fix now anyway. Ruby names are removed in 6.3; Store API fields and webhook event names in 6.5.
 
 ```bash
 # one-liner for any row
@@ -25,7 +25,7 @@ grep -rnE "<pattern>" app config lib spec
 | Pattern | Status | Replacement |
 |---|---|---|
 | `finalize!` | Deprecated | `Spree.order_complete_workflow`; side effects → `order.placed` subscriber or `carts.complete.before_finalize` hook. Re-finalizing is a no-op |
-| `order.completed` (event name, webhooks, subscribers) | Deprecated alias until 6.1 | `order.placed` |
+| `order.completed` (event name, webhooks, subscribers) | Deprecated alias until 6.5 | `order.placed` |
 | `OrderUpdater`, `CartUpdater`, `order.updater`, `update_with_updater!` | Deprecated shells | `recalculate_totals!` / `update_statuses!`; the seam is `Spree::Carts::RecalculateTotals` |
 | `register_update_hook` | Deprecated, no longer runs at completion | workflow hook or event subscriber |
 | `line_item.order`, `payment.order`, `shipment.order` assumed present | Changed | `#owner` (cart **or** order; `cart_id` + `order_id`, exactly one set) |
@@ -33,7 +33,7 @@ grep -rnE "<pattern>" app config lib spec
 | `\bresume!?\b`, `Orders::Resume`, `Fulfillments::Resume`, `order.resumed`, `fulfillment.resumed`, `/resume` endpoints | Removed | Cancel is final; place a new order / create a new fulfillment |
 | `remove_out_of_stock_items!` | Deprecated on Order | `Spree::Carts::RemoveOutOfStockItems` |
 | `order:` kwarg into cart services | Deprecated | `cart:` |
-| `last_incomplete_spree_order`, `user.carts` expecting `Spree::Order` rows | Deprecated / Changed | `customer.carts` now returns open `Spree::Cart` records (scope with `.where(store: …)`); admin drafts are `customer.orders.drafts`. `last_incomplete_spree_order` returns drafts and is removed in 6.1 |
+| `last_incomplete_spree_order`, `user.carts` expecting `Spree::Order` rows | Deprecated / Changed | `customer.carts` now returns open `Spree::Cart` records (scope with `.where(store: …)`); admin drafts are `customer.orders.drafts`. `last_incomplete_spree_order` returns drafts and is removed in 6.3 |
 | `Spree::OrderRouting::Strategy::Legacy` | Removed (falls back to Rules with a warning) | `Spree::OrderRouting::Strategy::Rules`; clear the stored preference |
 
 ## Money rows
@@ -50,7 +50,7 @@ grep -rnE "<pattern>" app config lib spec
 | `associate_user!`, `.user`, `.user_id` on carts/orders | Deprecated | `associate_customer!`, `customer`, `customer_id` |
 | `set_shipments_cost`, `ensure_updated_shipments`, `update_with_updater!`, `all_line_items` | Deprecated | `set_fulfillments_cost`, `ensure_updated_fulfillments`, `recalculate_totals!`, `line_items` |
 
-The deprecated order names in this table (not the removed adjustment API), plus `delivery_required?` / `requires_ship_address?` / `create_proposed_*` / `special_instructions` below is answered by **`Spree::Cart` as well as `Spree::Order`** (`Spree::Purchase::DeprecatedAliases`). 5.x extensions, payment gateway gems especially, call them on what is now a cart. They warn rather than crash until 6.1, so grep your gems' code for them too.
+The deprecated order names in this table (not the removed adjustment API), plus `delivery_required?` / `requires_ship_address?` / `create_proposed_*` / `special_instructions` below is answered by **`Spree::Cart` as well as `Spree::Order`** (`Spree::Purchase::DeprecatedAliases`). 5.x extensions, payment gateway gems especially, call them on what is now a cart. They warn rather than crash until 6.3, so grep your gems' code for them too.
 | `private_metadata['typed_adjustments_frozen']` | — | read `metadata['typed_adjustments_frozen']` to find orders the migration refused to convert |
 
 ## Catalog, prices, media

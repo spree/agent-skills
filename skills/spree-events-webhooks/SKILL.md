@@ -26,7 +26,7 @@ Events fire **after the fact** and normally run in the background. They cannot s
 | Notify a system outside Spree | Webhook |
 | Keep a history of status changes | Subscriber writing your own table |
 
-**Events are the audit trail.** Spree keeps no `StateChange`/`LogEntry` rows. Every meaningful transition already publishes an event (`order.placed`, `order.canceled`, `payment.completed`, `payment.voided`, `fulfillment.fulfilled`, `fulfillment.delivered`, `fulfillment.canceled`, `return.*` …). If you need persistent history, write it from a subscriber.
+**Events are the audit trail.** Spree keeps no `StateChange`/`LogEntry` rows. Every meaningful transition already publishes an event (`order.placed`, `order.canceled`, `payment.completed`, `payment.voided`, `fulfillment.fulfilled`, `fulfillment.delivered`, `fulfillment.canceled`, `return.*` …). From 6.1 Spree writes an order's and a customer's history itself, from these events: the timeline (`Spree::Activity`, `GET /api/v3/admin/orders/:order_id/activities`). Put a step of your own on it with `Spree.activity_kinds.register('loyalty.points_awarded', category: 'loyalty') { |event| { subject: order, details: { … } } }` (keep personal data out of `details`). For any other persistent history, write it from a subscriber.
 
 ## Events Spree publishes
 
@@ -47,6 +47,15 @@ Two kinds:
 | `payment_session.completed` / `.failed` / `.expired` … | Provider session outcomes (same set on `payment_setup_session.*`) |
 | `fulfillment.fulfilled` / `.delivered` / `.canceled` | Parcel went out / arrived / stood down (`fulfilled` metadata carries `notify_customer`) |
 | `product.out_of_stock` / `.back_in_stock` / `.activated` / `.archived` | Catalog availability |
+| `product.published` / `.unpublished`, `category.published` / `.unpublished`, `collection.published` / `.unpublished` | 6.1. The record became visible on a channel, or stopped being visible there; `metadata.channel_id` names the channel. They follow the publishing window, so a scheduled publication sends its event when the window opens (`Spree::Publications::AnnounceJob` must be scheduled). Bulk publishing sends them from a background job |
+| `product_category.created` / `.deleted`, `product_collection.created` / `.deleted` | A product joined or left a category or a collection — one event per product |
+| `price_list_product.created` / `.deleted`, `catalog_product.created` / `.deleted` | 6.1. A product joined or left a price list or a catalog's assortment — one event per product. A catalog that owns a price list announces each addition once, as `catalog_product.created` |
+| `price_list_price.created` / `.updated` / `.deleted` | 6.1. A price on a price list was set, changed or cleared — one event per variant, currency and quantity tier |
+| `order_change.requested` / `.confirmed` / `.canceled` | 6.1. An edit of a placed order. `order_change.confirmed` carries `balance_delta`, `previous_total` and `new_total`: settle the balance from a subscriber on it, not from a hook |
+| `invoice.created` / `.sent`, `order.invoice_requested` | 6.1. An invoice, receipt or credit note was added to an order or emailed; the buyer asked for an invoice |
+| `refund.failed` | The provider refused a refund. From 6.1 also when it refuses at once: the refund is kept as `failed` |
+| `gift_card.issued` | 6.1. A gift card bought as a product was issued |
+| `customer.email_changed` | 6.1. Staff changed a customer's email; `metadata.previous_email` holds the old address. The customer is signed out everywhere |
 | `return.*`, `exchange.*`, `claim.*` | Post-purchase flows (`return.received`, `return.refunded`, …) |
 | `digital_link.downloaded` | Customer downloaded a digital asset |
 | `import.completed`, `import_row.failed` | Bulk imports |
@@ -55,9 +64,9 @@ Full list with payload notes: [references/events.md](references/events.md). The 
 
 **Pick the specific event.** `order.updated` fires on every note edit; `order.placed` fires once. Sending a confirmation on `order.updated` is how customers get nine emails.
 
-### Renamed events (one-release aliases)
+### Renamed events (aliases sent until 6.5)
 
-`order.completed` → `order.placed`, `order.shipped` → `order.fulfilled`, `shipment.shipped` → `fulfillment.fulfilled`, `shipment.canceled` → `fulfillment.canceled`, `stock_item.*` → `stock_level.*`, `wished_item.*` → `wishlist_item.*`, `digital.*` → `digital_asset.*`. The old names are still published alongside the new ones until 6.1 — so an `order.*` subscriber sees **both** `order.placed` and `order.completed`, and a `fulfillment.*`+`shipment.*` one sees both names too. Subscribe to the new names. Only `order.completed` carries `metadata.deprecated_alias_of`; in wildcard handlers skip the old names explicitly (see the audit recipe). Coming from 5.x? See `spree-upgrade-5-to-6`.
+`order.completed` → `order.placed`, `order.shipped` → `order.fulfilled`, `shipment.shipped` → `fulfillment.fulfilled`, `shipment.canceled` → `fulfillment.canceled`, `stock_item.*` → `stock_level.*`, `wished_item.*` → `wishlist_item.*`, `digital.*` → `digital_asset.*`. The old names are still published alongside the new ones until Spree 6.5 (6.1 still sends them) — so an `order.*` subscriber sees **both** `order.placed` and `order.completed`, and a `fulfillment.*`+`shipment.*` one sees both names too. Subscribe to the new names. Only `order.completed` carries `metadata.deprecated_alias_of`; in wildcard handlers skip the old names explicitly (see the audit recipe). Coming from 5.x? See `spree-upgrade-5-to-6`.
 
 ## Part 1: Subscribers
 
@@ -208,6 +217,7 @@ endpoint.secret_key // 64-char hex — returned ONLY on create; store it now
 
 - `subscriptions`: exact names, wildcards (`order.*`), or `"*"`/empty = everything.
 - Endpoints belong to the current store (set from the request, never passed).
+- **Permissions (6.1).** Creating an endpoint, or changing its subscriptions or URL, needs `write_webhooks` **and** the read permission of every subject the endpoint receives: `read_orders` for `order.*` and `cart.*`, `read_customers` for `customer.*`. `*` and an empty list need all of them. Without them the request answers `403` and lists the missing ones in `details.required_permissions`. Existing endpoints keep their subscriptions. Mint the integration's key with those read scopes.
 - Endpoint IDs are `whe_…`, deliveries `whd_…`.
 - `spree_api` config: `SPREE_WEBHOOKS_ENABLED` (global kill switch), `SPREE_WEBHOOKS_VERIFY_SSL` (default on outside development).
 - Password-reset events for admin and seller users are never delivered, even to `*` endpoints.

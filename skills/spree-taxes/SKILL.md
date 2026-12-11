@@ -17,7 +17,7 @@ Whatever computes it, the output is always the same: `Spree::TaxLine` rows on th
 
 ## Tax categories
 
-`Spree::TaxCategory` — store-scoped; `name`, `is_default` (one default per store; items with no category use it), `tax_code` (the code an external engine knows it by, e.g. an Avalara tax code). Products/variants reference one; line items snapshot `tax_category_id`. Delivery methods can carry a category for shipping tax; fees without one use the store default.
+`Spree::TaxCategory` — store-scoped; `name`, `is_default` (one default per store; items with no category use it; from 6.1 the default category can't be deleted or switched off, which used to leave products taxed at zero), `tax_code` (the code an external engine knows it by, e.g. an Avalara tax code). Products/variants reference one; line items snapshot `tax_category_id`. Delivery methods can carry a category for shipping tax; fees without one use the store default.
 
 ## Tax rates (Internal provider)
 
@@ -171,7 +171,14 @@ Don't use context for exemptions or the buyer's VAT number — those are typed i
 
 ## Avalara and other engines
 
-Tax engines plug in as a provider class registered in `Spree.tax_providers` and selected per market. For Avalara, see `node_modules/@spree/docs/dist/integrations/tax/avalara.md` — check it describes the provider-based setup for your Spree version before following admin-UI steps. Map `TaxCategory#tax_code` to the engine's product codes and set a freight code on delivery methods' categories.
+Tax engines plug in as a provider class registered in `Spree.tax_providers` and selected per market. For Avalara, install the `spree_avalara` gem with `spree add avatax` and see `node_modules/@spree/docs/dist/integrations/tax/avalara.md` — check it describes the provider-based setup for your Spree version before following admin-UI steps. Map `TaxCategory#tax_code` to the engine's product codes and set a freight code on delivery methods' categories.
+
+New in 6.1:
+
+- **Business entities.** A store can sell as more than one company (`Spree::BusinessEntity`, Settings → Business entities), and each market chooses the one it sells as. A business entity holds one `eu_vat` number per country (`tax_identifiers: [{ kind: 'eu_vat', value: 'DE811907980' }, { kind: 'eu_vat', value: 'PL5252344078' }]` on `/api/v3/admin/business_entities/:id`); customers, companies and sellers keep one number per kind. Which number an invoice prints changes only the document, never the tax on the order.
+- **Avalara company code per business entity.** Each entity has its own Avalara company code. A sale is reported under the code of its market's business entity, or of the default entity when the market names none.
+- **Call logs.** An integration can record every call it makes to its service (`call_log?`, `log_call`). Avalara does when **Logging** is on. `Spree::Integrations::PurgeLogsJob` deletes old entries and must be on the job schedule (`spree-deployment`).
+- A step-by-step guide to writing a provider: `node_modules/@spree/docs/dist/developer/how-to/custom-tax-provider.md`.
 
 ## Gotchas
 

@@ -202,6 +202,8 @@ await adminClient.imports.retryFailedRows(imp.id)   // re-runs only failed rows
 - Non-numeric values are rejected, never guessed (`"12,50"` fails).
 - Preferences: `preferred_inline` (run in-process — rake/seeds/console only, never from a request), `preferred_skip_events` (suppress per-row `product.created`, `import_row.*`), `preferred_delimiter`.
 - Templates/examples: `GET /api/v3/admin/imports/template?type=…` and `/imports/example`.
+- From 6.1: import files are capped at 100 MB by default (`Spree::Config.max_import_file_size`, env `SPREE_MAX_IMPORT_FILE_SIZE`), and large files are read from disk instead of memory. `Spree::Import#attachment_file_content` is deprecated (removed in 6.4): use `csv_preview` for the start of the file, or `attachment.open` for the whole file.
+- From 6.1 the customer import writes its `custom_field.<namespace>.<key>` columns. A column that matches no definition is skipped, an empty cell leaves the value alone, and a value that breaks the field's rules fails that row. The purchase order and product translation templates no longer list `custom_field.*` columns.
 
 Custom import type = three pieces:
 
@@ -232,7 +234,7 @@ end
 Rails.application.config.after_initialize { Spree.import_types << Spree::Imports::Brands }
 ```
 
-The schema is looked up as `Spree::ImportSchemas::<TypeName>` and the model as `Spree::<TypeName.singularize>` — keep the names aligned or override `import_schema` / `model_class`. Custom field columns are added automatically when the model supports custom fields. API keys need `write_<required_scope>`.
+The schema is looked up as `Spree::ImportSchemas::<TypeName>` and the model as `Spree::<TypeName.singularize>` — keep the names aligned or override `import_schema` / `model_class`. From 6.1 an import type offers `custom_field.*` columns only when its row processor writes them: declare `self.writes_custom_fields = true` in the row processor and call `assign_custom_fields(record)` in `process!`. API keys need `write_<required_scope>`.
 
 ### Events
 

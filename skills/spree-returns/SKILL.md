@@ -20,7 +20,7 @@ Keep them apart: don't model "arrived smashed" as a return you immediately mark 
 ```
 Order
   ├── Return (ret_)        status, stock_location, reason (ReturnReason rar_), memo, received_at, refunded_at, created_by
-  │     ├── ReturnLineItem (rli_)   fulfillment_item + line_item + variant; quantity (announced), received_quantity, resellable, pre_tax_amount
+  │     ├── ReturnLineItem (rli_)   fulfillment_item + line_item + variant; quantity (announced), received_quantity, resellable_quantity (6.1), resellable, pre_tax_amount
   │     ├── refunds (Spree::Refund, originator: return) / store_credits (originator: return)
   │     ├── ShippingLabel × n       prepaid return postage
   │     └── Delivery × n            inbound tracking
@@ -84,6 +84,7 @@ Core ships exactly one policy rule: `Spree::Returns::EligibilityValidator`, regi
 
 - The window is `market.preferred_return_window_days` (default 30; `nil` = no limit), falling back to the `Spree::Market` default when the order has no market. It is measured from `order.completed_at` (placement), not delivery.
 - It is **skipped when `created_by` is present** — staff (Admin API, and the Seller API) opening a return are treated as an override, attributable through `created_by`. Store API (customer) returns are always checked.
+- **A customer can only return or exchange items that have shipped (6.1).** A Store API request for an item whose fulfillment has not shipped yet is refused. Staff can still open a return on goods that are still in the warehouse.
 - `withdrawal_period_days` (default 14, EU floor) on the market is a separate statutory notice value — it doesn't gate return creation.
 - The legacy `Spree::Config.return_eligibility_number_of_days` is deprecated and read by nothing.
 
@@ -120,7 +121,13 @@ Handlers are registered as class-name strings (reload-safe), instantiated with n
 
 ## Receiving and restocking
 
-`Returns::Receive` (and `Exchanges::Receive`) takes what the warehouse actually counted. Omit `items` to receive everything as announced and resellable. Per line: `received_quantity` is recorded, and **only `resellable` units are restocked** — `stock_location.restock(variant, qty, return)` writes a `received` stock movement caused by the return at the return's stock location. Non-resellable units are recorded but never re-enter stock. Use `before_restock` to route damaged goods elsewhere or override resellability.
+`Returns::Receive` (and `Exchanges::Receive`) takes what the warehouse actually counted. Omit `items` to receive every unit still to come as resellable.
+
+**A return can be received in parts (6.1).** The first receipt moves it to `received`, and it stays open for receiving until every unit has arrived: call receive again when the rest of the parcel turns up, and each receipt adds to the ones before. Name a line twice in `items` to receive part of it as resellable and part not. Each line reports `received_quantity` (units that arrived) and `resellable_quantity` (the ones among them that went back into stock). The refund covers every unit received so far, and **refunding ends receiving**: when more of the parcel is on its way, receive it all before you refund. A quantity above what is still to come fails with `invalid_quantity`; a return with nothing left to receive fails with `already_received`.
+
+Restocking, and shipping a replacement for an exchange or a claim, each leave an order change on the order (6.1), linked to the return, exchange or claim. An order takes one change at a time, so these are refused with `order_change_in_progress` while another change to the order waits to be confirmed or canceled.
+
+Per line: `received_quantity` is recorded, and **only `resellable` units are restocked** — `stock_location.restock(variant, qty, return)` writes a `received` stock movement caused by the return at the return's stock location. Non-resellable units are recorded but never re-enter stock. Use `before_restock` to route damaged goods elsewhere or override resellability.
 
 Where goods come back to: the return's `stock_location` — passed explicitly (`stock_location_id`, admin only), otherwise the location that shipped the items if it has `returns_enabled`, else the seller's returns location, else `store.returns_location`, else whatever shipped them / the store default.
 
@@ -135,7 +142,8 @@ A delivery reporting arrival on a return's inbound parcel **never** receives the
 - **One refundable balance per order.** Every refund path (returns, exchanges, claims — gateway or store credit) goes through `Spree::Refunds::OrderPayments`, which locks the order and caps the amount at what its payments can still refund **minus store credit already issued against the order** (`refunded_order`). Exceeding it fails with `refund_exceeds_paid`, so two post-sale records on one order can't each pay out the full amount.
 - `refunded_total` counts refunds **and** store credits. So does the order's `payment_status`: store credit issued by a return, exchange or claim refund carries `refunded_order_id`, and the order moves to `partially_refunded` / `refunded` just like a gateway refund.
 - Exchanges: `Exchanges::Fulfill` builds replacement fulfillments (via `Spree::Stock::Coordinator`) and allocates stock. If the replacements are cheaper (`price_difference` negative) it credits the difference **for the units actually received** (not the requested quantity) — `'store_credit'` by default or `'original_payment'`. If they cost more, the balance is **left for the merchant to collect** — core never silently charges a stored card.
-- Claims: `Claims::Resolve` with `resolution` one of `refund`, `replacement`, `refund_and_replacement` (`Spree::Claim::RESOLUTIONS`); requires `approved`. Refund defaults to `'store_credit'` and the claim total (sum of line `refund_amount`s), capped at the sum of the lines' `paid_amount` (exposed on claim line items in the API; over it fails `refund_exceeds_paid`); replacements become new fulfillments on the original order (the customer doesn't place a second order). `replacement_line_item_ids` at resolve time overrides what was flagged at creation.
+- Claims: `Claims::Resolve` with `resolution` one of `refund`, `replacement`, `refund_and_replacement` (`Spree::Claim::RESOLUTIONS`); requires `approved`. Refund defaults to `'store_credit'` and the claim total (sum of line `refund_amount`s), capped at the sum of the lines' `paid_amount` (exposed on claim line items in the API; over it fails `refund_exceeds_paid`); replacements become new fulfillments on the original order (the customer doesn't place a second order). `replacement_line_item_ids` at resolve time overrides what was flagged at creation. If the payment provider refuses the refund, the claim goes back to `approved` (6.1) so it can be resolved again; it no longer reads `resolved` with nothing refunded.
+- A refund made through the Admin API refunds endpoint pays back a return when it names it as `originator_id: 'ret_…'` (6.1): the refund is linked to the return, cannot exceed what the return is still owed, and marks the return refunded. `amount` is required there. A return paid by several payments is refunded from the return's own refund action instead.
 - Returns and claims update the order's `payment_status` through `Spree::Orders::UpdateStatuses`; don't write it.
 
 ## Prepaid return labels
@@ -160,7 +168,7 @@ Admin API — gated by `read_orders` / `write_orders` (returns are part of the o
 | Endpoint | Notes |
 |---|---|
 | `…/admin/orders/:order_id/returns` (index/show/create/update) | create: `items[{fulfillment_item_id, quantity}]`, `reason_id`, `stock_location_id`, `memo`; update edits `memo`, `reason_id`, `stock_location_id`, `metadata` only |
-| `PATCH …/returns/:id/approve` · `/receive` · `/refund` · `/cancel` | receive: `items[{return_line_item_id, quantity, resellable}]`; refund: `amount`, `refund_method`; cancel: `reason` |
+| `PATCH …/returns/:id/approve` · `/receive` · `/refund` · `/cancel` | receive: `items[{return_line_item_id, quantity, resellable}]` (callable again until every unit has arrived, 6.1); refund: `amount`, `refund_method`; cancel: `reason` |
 | `…/returns/:id/labels` (+ `download`, `refund`) | prepaid postage |
 | `…/admin/orders/:order_id/exchanges` + `approve` · `receive` · `fulfill` · `cancel` | create items: `fulfillment_item_id`, `new_variant_id`, `quantity`; fulfill: `refund_method` |
 | `…/admin/orders/:order_id/claims` + `approve` · `resolve` · `deny` · `cancel` | create items: `line_item_id`, `quantity`, `description`, `send_replacement`, `replacement_variant_id`, `refund_amount`; resolve: `resolution`, `refund_method`, `amount`, `replacement_line_item_ids` |
@@ -178,7 +186,7 @@ Admin SDK: `adminClient.orders.returns.{create,approve,receive,refund,cancel}`, 
 - Don't transition by `update!(status: …)` — you skip restocking, refunds, events and hooks. Always call the workflow.
 - The return window counts from order placement. If your policy counts from delivery (common, and EU withdrawal does), write your own validator (above) — `fulfillment.delivered_at` is populated from carrier webhooks or `mark_delivered`.
 - Staff/seller-created returns bypass the window by design. If your policy must apply to staff too, don't early-return on `created_by` in your handler.
-- `Returns::Refund` only runs from `received`; a return is refunded once. Split tenders are handled inside that one refund (it spreads across payments), not by calling it twice.
+- `Returns::Refund` only runs from `received`; a return is refunded once, and after the refund it takes no more receipts (6.1). Split tenders are handled inside that one refund (it spreads across payments), not by calling it twice.
 - Exchange balances owed by the customer are not charged automatically — collect them yourself (e.g. in an `exchanges.fulfill.after_fulfill` hook or a manual payment).
 - The replacement fulfillment, its packing slip and the dashboard's Exchanges card name the **replacement** variant (`new_variant`), not the original.
 - Units an exchange or claim sends are filed under the original line item with `FulfillmentItem#replacement = true` (built through `Spree::Fulfillments::Replacements`). Order edits count only bought units, so changing that line's quantity adds or removes paid goods and leaves the replacement alone. Replacement units shipped on earlier 6.0 betas were not flagged and aren't backfilled.

@@ -61,7 +61,9 @@ const orders = await spree.customer.orders.list({}, { token })   // logged-in cu
 
 - Flat responses (`product.name`); relations are `*_id` fields or, with `expand`, nested objects (`product.default_variant`, `product.primary_media`, `product.media[]`). Prices come as `Price` objects (`product.price.display_amount`) — never compute money client-side.
 - Auth modes: publishable key only (browsing) · + `spreeToken` (guest cart, `x-spree-token`) · + `token` JWT (customer). Types in `@spree/sdk` (also `@spree/sdk/zod`), webhook helpers in `@spree/sdk/webhooks`.
-- IDs are prefixed strings (`prod_`, `variant_`, `cart_`, `or_`, `cust_`, `ful_`). **Carts use `cart.id`** — `cart.number` is a deprecated mirror of `id` kept for 5.x clients (removed in 6.1).
+- **Once the customer is signed in, send their JWT (`token`) on every cart and order call** (6.1). After a customer takes a cart over, its token alone answers `401` `authentication_required` on the cart, on its payment sessions and on the order it becomes. On a 401, sign the customer back in and repeat the call. A guest's cart and order still need only `spreeToken`. The Spree Next.js storefront already sends both on its payment calls; check your own data functions.
+- From 6.1 `per_page`, `include`, `includes`, `orderToken` and `bearerToken` are type errors in the SDK: use `limit`, `expand`, `spreeToken` and `token`. The `locale`, `currency` and `country` options still take any string (see `spree-typescript-sdk`).
+- IDs are prefixed strings (`prod_`, `variant_`, `cart_`, `or_`, `cust_`, `ful_`). **Carts use `cart.id`** — `cart.number` is a deprecated mirror of `id` kept for 5.x clients (removed in 6.5).
 
 ## Cart → checkout → order
 
@@ -74,7 +76,10 @@ cart.requirements
 //  { step: 'delivery', field: 'delivery_method', code: 'delivery_method_required', message: '…' }, …]
 ```
 
-- `requirements[]` entries are `{ step, field, code, message }`. Codes include `line_items_required`, `email_required`, `ship_address_required`, `delivery_method_required`, `payment_required`, `po_number_required`, `guest_checkout_not_allowed`, `quantity_rule_violated`, `order_minimum_not_met`, `discontinued`, `out_of_stock`. Steps (`cart`, `address`, `delivery`, `payment`) are advisory UI grouping — map them to checkout sections and show `message`. Completion is the only hard gate. Custom requirements come from the backend (`Spree::Checkout::Registry.add_requirement`, see `spree-checkout`).
+- `requirements[]` entries are `{ step, field, code, message }`. Codes include `line_items_required`, `email_required`, `ship_address_required`, `delivery_method_required`, `payment_required`, `po_number_required`, `guest_checkout_not_allowed`, `quantity_rule_violated`, `order_minimum_not_met`, `discontinued`, `out_of_stock`, and from 6.1 `ship_address_outside_market`, `not_available_in_market` and `custom_field_required`. Steps (`cart`, `address`, `delivery`, `payment`) are advisory UI grouping — map them to checkout sections and show `message`. Completion is the only hard gate. Custom requirements come from the backend (`Spree::Checkout::Registry.add_requirement`, see `spree-checkout`).
+- **A cart ships only to the countries of its market (6.1).** Offer only the market's countries in the address form. Another country answers `422` with `ship_address_outside_market` in `details.code`; to ship there, send `market_id` (or that market's `currency`) in the same update as the address.
+- Categories and collections are served only on channels where they are published (6.1). A renamed one still answers at its old permalink: compare the returned `permalink` with the requested one and redirect. Filter products by collection with `in_collection` only.
+- Fields the shopper fills in (a delivery date, a gift message, an engraving) are custom fields marked `storefront_writable` (6.1): list them with `spree.customFieldDefinitions.list({ resource_type_eq: 'order' })`, write them with `custom_fields: [{ key, value }]` on the cart or the cart item, and read which fields a product takes with `expand: ['line_item_fields']`.
 - Delivery: `spree.carts.fulfillments.update(cartId, fulfillmentId, { selected_delivery_rate_id }, opts)` returns the recalculated cart.
 - Payment (session-based gateways — Stripe, Adyen, PayPal):
   1. `spree.carts.paymentSessions.create(cartId, { payment_method_id }, opts)` → provider data (client secret, drop-in token, redirect URL).
@@ -119,7 +124,7 @@ const handler = createWebhookHandler({
 export const POST = handler
 ```
 
-- Event names are Spree 6's: **`order.placed`** (not `order.completed`), **`order.fulfilled`** / `fulfillment.fulfilled` (not `order.shipped`). The shipped storefront code still registers `order.completed` and `order.shipped` — deprecated aliases Spree 6.0 still sends alongside the new names and stops sending in 6.1. Switch handlers **and** endpoint subscriptions to the new names.
+- Event names are Spree 6's: **`order.placed`** (not `order.completed`), **`order.fulfilled`** / `fulfillment.fulfilled` (not `order.shipped`). The shipped storefront code still registers `order.completed` and `order.shipped` — deprecated aliases Spree still sends alongside the new names and stops sending in 6.5. Switch handlers **and** endpoint subscriptions to the new names.
 - Marketplace (split) checkouts: child orders publish `order.placed` with `notify_customer: false`; the purchase's confirmation belongs to `order_group.completed` — add a handler for it if you send order emails (see `spree-marketplace`).
 - When the storefront owns customer emails, turn off Spree's own with the store preference `send_consumer_transactional_emails` (false) so customers don't get two. That switch (and `notify_customer: false` on an order) only silences **customer** emails — the store's new-order notification to `new_order_notifications_email` still goes out whenever that address is set.
 - Create the endpoint in the dashboard under **Settings → Developer → Webhooks**, subscribe to the events, and copy its secret into `SPREE_WEBHOOK_SECRET`. For local testing expose the storefront (`cloudflared tunnel --url http://localhost:3001`).
@@ -152,7 +157,8 @@ Rule: anything customer-visible is storefront; anything that touches data, money
 ## Gotchas
 
 - **Secret keys (`sk_…`) never go in a storefront** — not even server-side; the Store API uses publishable keys. Admin tasks belong in the dashboard or a backend job.
-- **Cart tokens grant cart access** — keep them in httpOnly, secure cookies (the helpers do).
+- **Cart tokens grant access to a guest's cart** — keep them in httpOnly, secure cookies (the helpers do). A customer's cart also needs the customer's JWT (6.1).
+- **The publishable key of a server-rendered storefront** can be marked server-side (6.1), so the storefront sends each shopper's IP as `buyerIp` (`X-Spree-Buyer-IP`) and rate limits count shoppers separately. Never mark a key that ships to a browser or a mobile app as server-side. New keys are server-side by default.
 - **Cache catalog, never carts/checkout.** The storefront uses Next cache tags per surface (`updateTag(cartTag(surface))`) — invalidate after cart mutations.
 - **Don't assume a checkout step order** — drive the UI from `requirements[]`, and handle `carts.complete` returning an error (code `cart_cannot_complete`) by re-reading the cart's `requirements`.
 - **Don't call `carts.get` after completion** — use `orders.get` with the cart or order id.
