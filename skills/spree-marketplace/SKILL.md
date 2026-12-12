@@ -167,7 +167,7 @@ Sellers also set which markets may buy their products (`market_availability`, `m
 
 - Auth is a **JWT only**, with audience `seller_api` (admin and store tokens get 401). There's **deliberately no secret key**. Every call needs `X-Spree-Seller-Id` (except `GET`/`PATCH /seller/me`, the signed-in person's own account). The refresh token is an HttpOnly cookie scoped to `/api/v3/seller/auth`. Store staff who run no seller get 401 at login.
 - **403** means no or unknown seller header, or a missing permission key. **404** means not found *for this seller*, and it's also what another seller's record returns, so records can't be enumerated. No endpoint takes a seller ID in its path.
-- Sellers **submit** products and can't set `active`. Sellers **can't mark orders delivered**. Ledger endpoints (`balances`, `transfers`, `payouts`) are read-only.
+- Sellers **submit** products and can't set `active`. Sellers **can't mark orders delivered**. Ledger endpoints (`balances`, `transfers`, `payouts`) are read-only. Sellers **can't read carts** (6.1): the carts list rides `read_orders`, which sellers hold too, but a cart can span several sellers, so `Spree::Ability` denies `Spree::Cart` outside the store's own back office. Don't expose carts in a seller-scoped endpoint.
 - Seller staff permissions come from roles the seller owns, with the same flat permission keys as the back office but a narrower set (see `spree-auth-permissions`).
 
 ```ts

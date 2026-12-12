@@ -162,7 +162,7 @@ catch (err) {
 
 ### Retry and idempotency
 
-The default is 2 retries with exponential backoff and jitter, retrying on 429/500/502/503/504 and network errors, and honoring `Retry-After`. Mutating requests get an automatic `Idempotency-Key` while retries are on, so a retried POST can't double-apply. Configure with `retry: { maxRetries, baseDelay, maxDelay, retryOnStatus, retryOnNetworkError }` or turn it off with `retry: false`. Pass `fetch` for Next.js caching, tracing or tests.
+The default is 2 retries with exponential backoff and jitter, retrying on 429/500/502/503/504 and network errors, and honoring `Retry-After`. Mutating requests get an automatic `Idempotency-Key` while retries are on, so a retried POST can't double-apply. From 6.1 a retry that arrives while the first attempt is still running gets `409` `idempotency_key_in_progress` with `Retry-After`; the SDKs wait and retry it with the same key, then return the first attempt's response. That is the only `409` they retry: `cart_already_updated`, `completion_in_progress` and every other conflict reach your code as a `SpreeError`. A client of your own that retries writes should do the same. Configure with `retry: { maxRetries, baseDelay, maxDelay, retryOnStatus, retryOnNetworkError }` or turn it off with `retry: false`. Pass `fetch` for Next.js caching, tracing or tests.
 
 ## @spree/admin-sdk — Admin API
 
@@ -189,6 +189,8 @@ await admin.orders.refunds.create('or_xxx', { payment_id: 'py_xxx', amount: '25.
 - Singletons use `get`: `admin.me.get()` (includes `permission_keys`), `admin.store.get()`.
 - Changed in 6.1: `OrderUpdateParams` no longer has `market_id`, `channel_id` and `currency` (set them with `admin.orders.create`; an order keeps them for its life). `CustomFieldDefinitionUpdateParams` no longer has `field_type` and `resource_type` (create a new definition). On products, `product_publications` is `@deprecated`: use `publications`. On collections, `automatic` is `@deprecated` on write: a collection is automatic while it has `rules`.
 - Placed orders are edited through order changes (6.1): `admin.orders.orderChanges.preview('or_xxx', { actions })`, then `admin.orders.orderChanges.create('or_xxx', { actions, confirm: true })`.
+- Carts (6.1, read-only): `admin.carts.list({ with_status: ['abandoned'], contactable: true, sort: '-created_at' })` returns `CartSummary` rows, and `admin.carts.get('cart_xxx', { expand: ['customer'] })` the full `Cart`. Only carts that never became an order: a completed one throws a 404, so read it through its order (`expand: ['cart']`). `CartStatus` / `CART_STATUSES` (`active`, `abandoned`) come from `@spree/core`. An open cart's `token` is `null`. Export them with `type: 'carts'`.
+- Webhook event types cover `refund.completed` and `return.refund_completed` from 6.1.
 - Exports: `admin.exports.create({ type, search_params })`, poll `exports.get(id)` until it's done, then download with fetch plus an `Authorization` header into a Blob. There's no `.download()` helper.
 
 ## Webhook receivers

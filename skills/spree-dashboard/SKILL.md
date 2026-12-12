@@ -134,7 +134,7 @@ registerSlot<{ product: Product }>('product.form_sidebar', { id: 'acme-brand-car
 
 - The component receives only the slot's context (`{ product }`, `{ order }`, `{ resource }`, …). Ambient `permissions/store/user` are **not** injected yet — call `usePermissions()`, `useStore()`, `useAuth()`. The entry `if` sees only the slot context.
 - `as never` is expected with the facade (slot map is type-erased); use `registerSlot<Ctx>` for type safety. `removeSlot(name, id)` / `updateSlot(name, id, patch)` alter any entry, including another plugin's.
-- Main slots: `page.actions`, `page.actions_dropdown`, `page.tabs`, `product|category|collection|order|customer.form_sidebar`, `store.form_main`, `company.form_main|form_sidebar`, `seller.form_main|form_sidebar`, and per-type editor slots (`payment_method.form.<type>`, `promotion.rule_form.<type>`, …). Full catalog with contexts: [references/slots.md](references/slots.md).
+- Main slots: `page.actions`, `page.actions_dropdown`, `page.tabs`, `product|category|collection|order|customer.form_sidebar`, `cart.main|sidebar` (6.1, the read-only cart page under Orders → Carts), `store.form_main`, `company.form_main|form_sidebar`, `seller.form_main|form_sidebar`, and per-type editor slots (`payment_method.form.<type>`, `promotion.rule_form.<type>`, …). Full catalog with contexts: [references/slots.md](references/slots.md).
 
 ## Tables
 

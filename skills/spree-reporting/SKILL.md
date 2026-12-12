@@ -145,7 +145,9 @@ Build UI pickers from `GET /api/v3/admin/reporting/schema` (`adminClient.reporti
 
 ## Exports
 
-Built-in types (`Spree.export_types`): Products, ProductTranslations, Orders, Customers, GiftCards, NewsletterSubscribers, CouponCodes, PriceListPrices, PurchaseOrders, Report. Prefix `exp_`.
+Built-in types (`Spree.export_types`): Products, ProductTranslations, Orders, Customers, GiftCards, NewsletterSubscribers, CouponCodes, PriceListPrices, PurchaseOrders, Report, and from 6.1 Invoices and Carts. Prefix `exp_`.
+
+The `carts` export (6.1) holds the carts that never became an order, with a Status column (`active` / `abandoned`); "all records" means every open cart, never a completed one. A cart is abandoned once it has not changed for the store's `abandoned_cart_after_hours` window (24 hours by default). The reports' `:carts` base counts abandoned carts by the same rule, and the Admin API lists them at `GET /api/v3/admin/carts?q[with_status][]=abandoned` (`read_orders`), so a report's count and the list agree.
 
 Flow: create → `export.created` event → `Spree::ExportSubscriber` enqueues `Spree::Exports::GenerateJob` → CSV attached to private storage → email to the requesting admin user (none for API-key-created exports).
 

@@ -208,7 +208,7 @@ See `spree-typescript-sdk` § Generating an extension's client.
 
 ### What `spree api` can't see
 
-- **Shopper carts.** The Admin API exposes orders (`/orders`, `/order_groups`) but not in-progress carts. Inspect those in `spree console` or through the Store API with the cart token.
+- **Writes on shopper carts.** From 6.1 the Admin API lists open carts read-only: `spree api get /carts -q contactable=true` and `spree api get /carts/cart_xxx` (`read_orders`; a completed cart answers 404, so read its order). It never returns an open cart's token and has no cart writes. To change a cart, use `spree console` or the Store API with the cart token. Before 6.1 the Admin API had no carts at all.
 - **Store/Seller API responses.** Use `curl` with a `pk_` key (Store) or the seller SDK.
 
 ### `spree api` vs the Admin MCP server

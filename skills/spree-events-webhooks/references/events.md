@@ -22,7 +22,7 @@ Every event below reaches both subscribers and webhook endpoints. Payloads are t
 | Payment (`py_`) | lifecycle, `payment.completed`, `payment.captured`, `payment.paid`, `payment.voided`, `payment.refunded`, `payment.capture_requested`, `payment.capture_failed`, `payment.void_requested`, `payment.void_failed` (the last four for providers that confirm by webhook, such as Adyen) |
 | Payment session | lifecycle, `payment_session.processing`, `.completed`, `.failed`, `.canceled`, `.expired` |
 | Payment setup session | lifecycle, `payment_setup_session.processing`, `.completed`, `.failed`, `.canceled`, `.expired` |
-| Refund | lifecycle, `refund.requested`, `refund.failed` |
+| Refund | lifecycle, `refund.requested`, `refund.completed` (6.1, once per refund when its money has gone back), `refund.failed` |
 | Gift card | lifecycle, `gift_card.issued` (6.1, a card bought as a product), `gift_card.redeemed`, `gift_card.partially_redeemed`, `gift_card.canceled` |
 | Gift card batch, store credit | lifecycle |
 
@@ -38,7 +38,7 @@ Every event below reaches both subscribers and webhook endpoints. Payloads are t
 | Stock transfer | lifecycle, `stock_transfer.draft`, `.ready_to_ship`, `.shipped`, `.partially_received`, `.over_received`, `.received`, `.canceled` |
 | Purchase order | lifecycle, `purchase_order.draft`, `.ordered`, `.partially_received`, `.over_received`, `.received`, `.canceled` |
 | Supplier | lifecycle |
-| Return | lifecycle, `return.requested`, `.approved`, `.received`, `.refunded`, `.canceled` |
+| Return | lifecycle, `return.requested`, `.approved`, `.received`, `.refunded`, `.refund_completed` (6.1, once when the return's refunds are settled and money went back; the event to email the customer from), `.canceled` |
 | Exchange | lifecycle, `exchange.requested`, `.approved`, `.received`, `.fulfilled`, `.canceled` |
 | Claim | lifecycle, `claim.opened`, `.approved`, `.denied`, `.resolved`, `.canceled` |
 
