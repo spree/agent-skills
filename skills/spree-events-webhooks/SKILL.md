@@ -65,6 +65,8 @@ Two kinds:
 | `order_change.requested` / `.confirmed` / `.canceled` | 6.1. An edit of a placed order. `order_change.confirmed` carries `balance_delta`, `previous_total` and `new_total`: settle the balance from a subscriber on it, not from a hook |
 | `invoice.created` / `.sent`, `order.invoice_requested` | 6.1. An invoice, receipt or credit note was added to an order or emailed; the buyer asked for an invoice |
 | `refund.failed` | The provider refused a refund. From 6.1 also when it refuses at once: the refund is kept as `failed` |
+| `refund.completed` | 6.1. A refund's money has gone back, once per refund: at once when the provider refunds at once, or when a provider that answers later (Adyen) confirms a refund that published `refund.requested` |
+| `return.refund_completed` | 6.1. A refunded return's refunds are settled and money went back, once per return: straight after `return.refunded` for store credit or a provider that refunds at once, otherwise when the provider has answered every refund. Not sent when nothing went back. **On 6.1 send your own "return refunded" email from this event, not from `return.refunded`** (6.0 has no such event: there `return.refunded` is the one). A provider can still fail or reverse a refund after confirming it: `refund.failed` then follows `refund.completed`, and nothing corrects an email already sent, so handle `refund.failed` for a refund you have announced |
 | `gift_card.issued` | 6.1. A gift card bought as a product was issued |
 | `customer.email_changed` | 6.1. Staff changed a customer's email; `metadata.previous_email` holds the old address. The customer is signed out everywhere |
 | `return.*`, `exchange.*`, `claim.*` | Post-purchase flows (`return.received`, `return.refunded`, …) |

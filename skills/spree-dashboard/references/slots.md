@@ -34,6 +34,8 @@ Both slots render on every page that uses `<PageHeader>`, so check the resource 
 | `collection.form_sidebar` | `products/collections/$collectionId` — end of sidebar | `{ collection }` | yes (`collection`) |
 | `store.form_main` | `settings/store` — end of main column | `{ store }` | yes (`store`) |
 | `order.form_sidebar` | `orders/$orderId` — end of sidebar | `{ order }` | no |
+| `cart.main` (6.1) | `orders/carts/$cartId` — end of main column | `{ cart }` — the full `Cart`, with `customer` and `channel` expanded | no (the page is read-only; widgets save through their own API calls) |
+| `cart.sidebar` (6.1) | `orders/carts/$cartId` — end of sidebar | `{ cart }` — the same | no |
 | `customer.form_sidebar` | `customers/$customerId` — end of sidebar | `{ customer }` | no (page edits through sheets) |
 | `company.form_main` | `companies/$companyId` — end of main column | `{ company, kind, canEdit }` | no |
 | `company.form_sidebar` | `companies/$companyId` — end of sidebar | `{ company, kind, canEdit }` | no |

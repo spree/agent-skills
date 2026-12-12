@@ -100,7 +100,7 @@ Integration data that nobody edits goes in `metadata` (JSON, every major model),
 - **Dual owner FKs:** `LineItem`, `Fulfillment`, `Payment`, `PaymentSession`, `TaxLine`, `Discount`, `Fee`, `StockReservation` carry both `cart_id` and `order_id` (exactly one set). Always read **`record.owner`** — never assume `.order`.
 - **LineItem** (`li_`) — variant, quantity, unit price captured into the row (plus `price_list_id`, `seller_id`); has its own tax lines, discounts, fees, fulfillment items.
 - `payment_status`: `none`, `authorized`, `partially_paid`, `paid`, `partially_refunded`, `refunded`, `overcharged`, `voided`. `fulfillment_status`: `unfulfilled`, `backorder`, `partial`, `fulfilled`, `delivered`, `canceled` (the validator also accepts legacy `pending`, `ready`, `shipped`, which only appear on migrated rows — tolerate them when reading). Never write these yourself.
-- Querying: `store.orders.placed_orders`, `.canceled_orders`, `.drafts`; API `q[status_eq]=placed`. Carts: `store.carts.incomplete`.
+- Querying: `store.orders.placed_orders`, `.canceled_orders`, `.drafts`; API `q[status_eq]=placed`. Carts: `store.carts.incomplete`. From 6.1 an open cart is `active` or `abandoned` (`Spree::Cart::OPEN_STATUSES`; `cart.cart_status`, `nil` once completed — carts still have no status column): abandoned once it has not changed for the store's `preferred_abandoned_cart_after_hours` (24 by default), the rule the reports count with. Scopes: `store.carts.abandoned`, `.with_status('abandoned')`, `.contactable(true)` (has an email or a signed-in customer). The Admin API lists open carts read-only at `/api/v3/admin/carts` (`read_orders`).
 
 Records an order gains after it is placed (all 6.1):
 

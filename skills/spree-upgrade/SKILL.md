@@ -200,7 +200,7 @@ The guide is `node_modules/@spree/docs/dist/developer/upgrades/6.0-to-6.1.md`. C
 Spree::Payment.find_each.select { |payment| payment.metadata&.key?('gateway_processing_errors') }
 ```
 
-**The six upgrade steps**, in order (30 migrations run first; none rewrites existing rows):
+**The six upgrade steps**, in order (31 migrations run first; none rewrites existing rows):
 
 | Step id | What it does |
 |---|---|
@@ -246,6 +246,8 @@ Spree::Payment.find_each.select { |payment| payment.metadata&.key?('gateway_proc
 - New publishable keys are server-side by default. Existing keys are not. A key for a browser or a mobile app must not be server-side (`"server_side": false`).
 - Store and exchange custom fields marked visible on the storefront are now returned by the Store API. Review those two types in **Settings → Custom Fields**.
 - The Google feed sends only a valid GTIN, and no longer copies a product-level `gtin` onto each variant. Fill in each variant's barcode.
+- `return.refund_completed` and `refund.completed` are new events, sent to webhooks too. They are published when the money has gone back, which for a provider that confirms refunds later (Adyen) is after `return.refunded` and `refund.requested`. A storefront or integration that sends its own "return refunded" email should send it from `return.refund_completed` once the server is on 6.1 (6.0 does not send that event). Spree's own email and Klaviyo's Return Refunded metric already do.
+- A request retried with the same `Idempotency-Key` while the first attempt is still running gets `409` `idempotency_key_in_progress` with a `Retry-After` header, instead of running twice. The SDKs wait and retry it. A client of your own that retries writes must wait and send the same request again, and must not treat this `409` as a failure. This holds for a request that carries a customer JWT, a cart token or a secret key. A request with only a publishable key, such as a guest's `POST /carts`, is not held: a concurrent retry runs too.
 
 **SDKs.**
 
@@ -260,6 +262,7 @@ Spree::Payment.find_each.select { |payment| payment.metadata&.key?('gateway_proc
 - The admin and seller sign-in endpoints answer `403` to a browser request from an origin that is neither the API's own nor listed under **Settings → Allowed origins**. Adding an origin needs the admin role, or an API key with `write_all`.
 - Creating a webhook endpoint, or changing its subscriptions or URL, needs the read permission of every subject it receives (`read_orders` for `order.*`). Without them: `403` with `details.required_permissions`.
 - A dashboard plugin that reads or writes the product form field `product_publications` must use `publications`.
+- New, nothing to change: `GET /api/v3/admin/carts` lists the carts that never became an order (`read_orders`), with a `carts` export type. A key that holds `read_orders` now reads open carts too, without their token.
 
 **Deprecated in 6.1** (everything keeps working until the release named):
 

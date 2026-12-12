@@ -18,7 +18,7 @@ The packages carry the Spree version (`6.1.x` with Spree 6.1). Anything not list
 | Helpers | `mapSpreeErrorsToForm`, `formatPrice`, `normalizeMoneyInput(raw, locale)` (turns a typed amount into what you save — reads a lone `.`/`,` not followed by three digits as the decimal mark, so `19.50` under `de` isn't saved as 1950), `formatStoreDateTime`, `getInitials`, `blankToNull`, `blankToUndefined`, `withStoreScope`, `resourceKey`, `i18n` |
 | SDK client | `adminClient` (the configured `@spree/admin-sdk` singleton) |
 | Providers | `AuthProvider`, `PermissionProvider`, `StoreProvider` (the shell mounts these; only needed for a custom shell) |
-| Export | `ExportButton` |
+| Export | `ExportButton` — from 6.1 a "current filter" export holds exactly what the list shows: `ResourceTable` hands its `defaultParams` and the open tab's params to its actions as `pinnedParams`, and `ExportButton` sends the Ransack predicates among them. Pass `pinnedParams` yourself when you render it outside a table. `exportSearchParams` and `pinnedRansackParams` build the same params for an action of your own |
 | Custom fields (6.1) | `CustomFieldInput` (the input for one custom field value, picked by its field type), `CustomFieldRowLayout` (its label, input and error) |
 | Timeline (6.1) | `ActivityTimeline` (a record's timeline), `activityRegistry` (`activityRegistry.register({ kind, icon, Summary, subjectType? })` renders a plugin's own timeline entries) |
 | Vite | `spreeDashboardPlugin` from `@spree/dashboard-core/vite` (core-only hosts; full-shell hosts use `@spree/dashboard/vite`) |
@@ -40,7 +40,7 @@ Other exported subpaths: `@spree/dashboard-core/plugin`, `/vite`, `/vite/discove
 ## `@spree/dashboard-ui` — design system (props in, no providers/hooks)
 
 - shadcn-style primitives: `Button`, `Card*`, `Dialog*`, `Sheet*`, `DropdownMenu*`, `Input`, `Textarea`, `Checkbox`, `RadioGroup`, `Switch`, `Select*`, `Combobox`, `Field`, `FieldLabel`, `FieldError`, `FieldDescription`, `Table*`, `Badge`, `Avatar`, `Skeleton`, `Tooltip*`, `Toaster`
-- Composed: `ResourceLayout` (header / main / sidebar grid), `Empty`, `EmptyHeader`, `EmptyMedia`, `EmptyTitle`, `EmptyDescription`, `EmptyContent`, `ColorPicker`, `RelativeTime`, `useConfirm`; added in 6.1: `EmptySkeleton`, `PaymentIcon`, `AddressBookList`, `StableLabel`
+- Composed: `ResourceLayout` (header / main / sidebar grid), `Empty`, `EmptyHeader`, `EmptyMedia`, `EmptyTitle`, `EmptyDescription`, `EmptyContent`, `ColorPicker`, `RelativeTime`, `useConfirm`; added in 6.1: `EmptySkeleton`, `PaymentIcon`, `AddressBookList`, `StableLabel`, and `readOnly` on `EditableNoteCard` (shows the note with no edit button)
 - Utility: `cn` (clsx + tailwind-merge)
 - Toasts: `import { toast } from 'sonner'` directly; `<Toaster>` is already mounted by the shell.
 

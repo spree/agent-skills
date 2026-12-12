@@ -108,6 +108,17 @@ To change one product's status, use `PATCH /products/{id}/activate`, `/archive` 
 
 Product lists in both the Admin and Seller APIs return `total_on_hand`, the units in stock summed across all variants.
 
+### Carts (read-only, 6.1)
+
+`GET /api/v3/admin/carts` lists the carts that never became an order, and `GET /api/v3/admin/carts/{id}` returns one in full. Both need `read_orders`.
+
+- Each cart has a `status`: `active`, or `abandoned` once it has not changed for the store's `abandoned_cart_after_hours` window (24 hours by default). The reports count abandoned carts by the same rule.
+- Filters: `q[with_status][]=abandoned`, `q[contactable]=true` (carts with an email, or a signed-in customer's), `q[search]` (the cart's email, the customer's, or the cart's exact id).
+- A completed cart answers `404` here. Read it through its order with `expand=cart`.
+- An open cart never returns its `token`, and the back office cannot filter on it: the token is a guest's credential for the cart.
+- The Seller API has no carts: a cart can span several sellers.
+- There are no admin writes on carts. Export them as CSV with the `carts` export type.
+
 ### Admin-only response traits
 
 - Timestamps, internal notes, cost prices, `status`, and custom fields that aren't storefront-visible.
@@ -173,7 +184,11 @@ Amounts are decimal **strings** (`"29.99"`), each paired with a `display_*` form
 
 ### Idempotency
 
-Send `Idempotency-Key: <uuid>` (max 255 chars) on POST/PUT/PATCH/DELETE. For 24 hours a retry with the same key and body replays the stored response (header `Idempotent-Replayed: true`). Reusing a key with a different body returns 422 `idempotency_key_reused`. 5xx responses aren't cached. The SDKs and the CLI add the key automatically.
+Send `Idempotency-Key: <uuid>` (max 255 chars) on POST/PUT/PATCH/DELETE. For 24 hours a retry with the same key and body replays the stored response (header `Idempotent-Replayed: true`). Reusing a key with a different body returns 422 `idempotency_key_reused`. The SDKs and the CLI add the key automatically.
+
+- **A retry while the first attempt is still running gets `409` `idempotency_key_in_progress` with a `Retry-After` header (6.1).** The operation never runs twice at once. Wait the seconds in `Retry-After` and send the same request again: once the first attempt has finished, the retry receives its response if that response was cached (next point), and runs the request itself if it was not. The SDKs do this for you. A client of your own that retries writes must do the same, and must not treat this `409` as a failure.
+- Only a final answer is cached. `5xx`, `429`, `425`, and the `409`s `cart_already_updated` and `completion_in_progress` are not, so a retry with the same key runs the request again.
+- Retry with the same credentials as the first attempt: a cached response is returned only to the caller that produced it (customer JWT, cart token or secret key). A publishable key alone identifies nobody, so the key has no effect on such a request: nothing is cached and no `409` is given. That is the case for a guest's `POST /carts`, where a concurrent retry can leave a second, empty cart.
 
 ## Errors
 
@@ -185,6 +200,7 @@ Send `Idempotency-Key: <uuid>` (max 255 chars) on POST/PUT/PATCH/DELETE. For 24 
 | Status | Typical `code` |
 |---|---|
 | 401 | `authentication_required` (also: the cart token alone on a customer's cart, 6.1), `invalid_token`, `authentication_failed`, `invalid_refresh_token` |
+| 409 | `idempotency_key_in_progress` (6.1, with `Retry-After`: wait and retry), `cart_already_updated`, `completion_in_progress` |
 | 410 | `api_version_removed` — a call to `/api/v1` or `/api/v2` (6.1) |
 | 403 | `access_denied` (`details.required_scope` / `required_permission`), `channel_mismatch` |
 | 404 | `record_not_found`, `cart_not_found`, `order_not_found`, `line_item_not_found`, `variant_not_found` |

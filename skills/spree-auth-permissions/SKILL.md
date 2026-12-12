@@ -80,6 +80,7 @@ Worth knowing:
   - **Naming a customer on an order** through the Admin API needs `read_customers`.
   - **Server-side publishable keys.** Only a signed-in staff member can mark a key server-side, not a request made with an API key.
   - A customer whose email staff change is signed out everywhere (their refresh tokens are revoked), and `customer.email_changed` is published.
+- **Carts ride the orders keys (6.1).** `read_orders` opens the read-only carts list (`/api/v3/admin/carts`) and the `carts` export; there is no carts key. Sellers hold `read_orders` too and are denied carts all the same (`cannot :manage, Spree::Cart` outside the store's back office). An open cart never returns its token, and the back office cannot filter on it: it is the guest's credential for the cart.
 - Custom-field **values** follow their parent resource (`write_products` covers product custom fields). Definitions are `settings`.
 - Exports have no scope of their own. Each export type needs the read key of the resource it exports. Imports need the write key.
 - `read_dashboard` has no write key.

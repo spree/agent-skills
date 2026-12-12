@@ -10,7 +10,7 @@ Source of truth: `spree/core/lib/spree/core/permissions/default_catalog.rb`. At 
 |---|---|---|---|
 | analytics | `dashboard` | `read_dashboard` (read-only) | Dashboard analytics |
 | analytics | `reports` | `read_reports`, `write_reports` | Reporting queries, saved reports, report exports |
-| orders | `orders` | `read_orders`, `write_orders` | Order, OrderGroup, LineItem, TaxLine, Discount, Fee, Return, Exchange, Claim, TaxIdentifier, order custom fields, DigitalLink |
+| orders | `orders` | `read_orders`, `write_orders` | Order, OrderGroup, LineItem, TaxLine, Discount, Fee, Return, Exchange, Claim, TaxIdentifier, order custom fields, DigitalLink, and from 6.1 Invoice, InvoiceRequest, OrderDocument and Cart (open carts, read-only; never for sellers) |
 | orders | `payments` | `read_payments`, `write_payments` | Payment, PaymentSplit (capture, void) |
 | orders | `fulfillments` | `read_fulfillments`, `write_fulfillments` | Fulfillment, ShippingLabel, Delivery |
 | orders | `refunds` | `read_refunds`, `write_refunds` | Refund |
