@@ -13,13 +13,16 @@ Spree 6 has three REST surfaces under `/api/v3/`, and they share one set of conv
 | **Admin API** | `/api/v3/admin/*` | Integrations, back-office apps, the dashboard | `X-Spree-Api-Key: sk_…` **or** `Authorization: Bearer <jwt>` (`aud: admin_api`) | Key scopes / role permission keys |
 | **Seller API** | `/api/v3/seller/*` | Marketplace seller panel | Seller JWT (`aud: seller_api`) + `X-Spree-Seller-Id` | Seller role keys + `current_seller` scoping (see `spree-marketplace`) |
 
-A token issued for one audience is rejected on the other surfaces. The Admin MCP server (`/api/v3/admin/mcp`) sits beside the Admin API but takes only per-person OAuth tokens, never `sk_` keys (see `spree-mcp`). The v2 Storefront/Platform APIs don't exist in Spree 6. If you're migrating an old integration, see `node_modules/@spree/docs/dist/api-reference/store-api/migrating-from-storefront-api-v2.md`.
+A token issued for one audience is rejected on the other surfaces. The Admin MCP server (`/api/v3/admin/mcp`) sits beside the Admin API but takes only per-person OAuth tokens, never `sk_` keys (see `spree-mcp`). The v2 Storefront/Platform APIs don't exist in Spree 6: from 6.1 `/api/v1` and `/api/v2` answer `410 Gone` and name the current APIs. If you're migrating an old integration, see `node_modules/@spree/docs/dist/api-reference/store-api/migrating-from-storefront-api-v2.md`.
+
+**Discovery (6.1).** A server describes its APIs without credentials. `GET /api/v3` lists the Store, Admin and Seller APIs. `GET /api/v3/store` (or `/admin`, `/seller`) says what the API is for and how to authenticate, and `GET /api/v3/<api>/openapi.yaml` returns the OpenAPI document for the Spree version the server runs. Responses carry `Link` headers to both. Every operation has an `operationId` and names its SDK call.
 
 ## Store API
 
-- **Anonymous browsing** needs only `X-Spree-Api-Key: pk_…`. Publishable keys are safe in client code.
+- **Anonymous browsing** needs only `X-Spree-Api-Key: pk_…`. Publishable keys are safe in client code, unless the key is marked server-side (6.1, see Rate limits).
 - **Guest cart/checkout/order**: also send `X-Spree-Token: <cart.token>`.
 - **Signed-in customer**: also send `Authorization: Bearer <jwt>` from `POST /api/v3/store/auth/login`. The response body contains `token`, `refresh_token` and `user`. Rotate with `POST /auth/refresh` and `{ "refresh_token": "…" }`.
+- **The cart token alone does not open a customer's cart (6.1).** Once a cart belongs to a customer, every call on it, on anything saved on it and on the order it becomes needs that customer's JWT. `X-Spree-Token` alone answers `401` `authentication_required`, and another signed-in customer who holds the token gets `403`. A guest's cart and order are unchanged.
 - **Context headers**:
   - `X-Spree-Country` resolves the market, which sets the default locale and currency.
   - `X-Spree-Locale` and `X-Spree-Currency` override those defaults.
@@ -49,6 +52,8 @@ GET    /orders/{id}                   → order by or_ id, OR by the original ca
 - After completion, `GET /carts/{id}` returns **404** (`cart_not_found`), because completed carts drop out of cart lookups. Read the result with `GET /orders/{cart_id}`. The order endpoint accepts the cart's prefixed ID and resolves it to the order created from it (`order.cart_id`). Guests keep using the same `X-Spree-Token`.
 - `POST /carts/{id}/complete` is safe to retry: if a payment webhook already completed the cart, the retry returns the existing order.
 - **`requirements[]`** on the cart lists what still blocks completion, as `{ step, field, code, message }` (e.g. `{ "step": "delivery", "field": "delivery_method", "code": "delivery_method_required" }`). Steps are only advisory; completion is the one hard gate. Drive the checkout UI from `requirements`, not from a state name. See `spree-checkout`.
+- **A cart ships only inside its market (6.1).** A shipping address in a country the cart's market does not sell to answers `422` with `ship_address_outside_market` in `details.code`. Send `market_id` in the same update to move the cart. Sending the market's `currency` instead works only when no other market uses that currency.
+- Carts, registration and the account accept `custom_fields: [{ key, value }]` for fields marked `storefront_writable`, and cart items accept `custom_fields` and a gift card `recipient` (6.1). `GET /custom_field_definitions?q[resource_type_eq]=order` lists the writable fields.
 - Coupons: `POST /carts/{id}/discount_codes { code }`. Both carts and orders expose `coupon_code`.
 - A signed-in customer's history is at `GET /customers/me/orders`.
 
@@ -59,6 +64,8 @@ GET    /orders/{id}                   → order by or_ id, OR by the original ca
 - `fulfillment_status`: `unfulfilled`, `partial`, `fulfilled`, `delivered`, `backorder`, `canceled` (legacy `pending` / `ready` / `shipped` can appear on migrated orders).
 - Totals: `item_total`, `delivery_total`, `discount_total`, `tax_total` (`included_`/`additional_`), `fee_total`, `gift_card_total`, `store_credit_total`, `total`, `amount_due`, each paired with `display_*`.
 - `withdrawal_period_ends_at` / `within_withdrawal_period` (EU right of withdrawal).
+- New in the Store API in 6.1: orders return `manual_discounts`, payments return `failure_category`, variants return `barcode`. An order's `payments` list every attempt, a declined card among them as a `failed` payment.
+- `market_id`, `channel_id` and `currency` are accepted on Admin API order **create** only (6.1). An update that sends them answers `200` and ignores them. Create a new order to sell in another market, channel or currency.
 
 There is no `state`, `payment_state` or `shipment_state`, and no `ship_total`/`promo_total`/`adjustment` rows. Money is itemized as tax lines, discounts and fees (see `spree-order-totals`).
 
@@ -148,7 +155,7 @@ Lists return `{ data: [...], meta: { page, limit, count, pages, from, to, in, pr
 
 The allowlists are narrowed per audience (Ransack `auth_object`: `nil` for Admin, `:store`, `:seller`):
 
-- **Store API** follows only a model's `storefront_ransackable_associations` (products: `tags`, `categories`, `collections`; empty for every other model) and drops the model's `private_ransackable_attributes[:store]` (e.g. order `email`, `considered_risky`, `coupon_code` and the `search`/`multi_search` scopes; variant `cost_price`; store credit `memo`).
+- **Store API** follows only a model's `storefront_ransackable_associations` (products: `tags`, `categories`; empty for every other model). From 6.1 conditions on the `collections` association (`q[collections_id_eq]` and similar) are not accepted: filter products by collection with `q[in_collection]`, the only collection filter, which matches only collections published on the request's channel. `q[in_category]`, `q[in_categories]` and conditions on `categories` skip categories that are not published on the channel. The Store API also drops the model's `private_ransackable_attributes[:store]` (e.g. order `email`, `considered_risky`, `coupon_code` and the `search`/`multi_search` scopes; variant `cost_price`; store credit `memo`).
 - **Seller API** follows no associations and drops `private_ransackable_attributes[:seller]` (order `email`, `considered_risky`, `coupon_code`; plus the `search`/`multi_search` scopes).
 - **Admin API** gets the full allowlist. So `Spree.ransack.add_association(Spree::Product, :brand)` makes `q[brand_name_eq]` work for staff only — to let shoppers filter through it too, add `Spree::Product.storefront_ransackable_associations |= %w[brand]` (only for associations whose data the storefront may see). Attributes added with `add_attribute` reach every audience unless listed as private.
 
@@ -177,7 +184,8 @@ Send `Idempotency-Key: <uuid>` (max 255 chars) on POST/PUT/PATCH/DELETE. For 24 
 
 | Status | Typical `code` |
 |---|---|
-| 401 | `authentication_required`, `invalid_token`, `authentication_failed`, `invalid_refresh_token` |
+| 401 | `authentication_required` (also: the cart token alone on a customer's cart, 6.1), `invalid_token`, `authentication_failed`, `invalid_refresh_token` |
+| 410 | `api_version_removed` — a call to `/api/v1` or `/api/v2` (6.1) |
 | 403 | `access_denied` (`details.required_scope` / `required_permission`), `channel_mismatch` |
 | 404 | `record_not_found`, `cart_not_found`, `order_not_found`, `line_item_not_found`, `variant_not_found` |
 | 422 | `validation_error` (per-attribute `details`, with `base` for form-level errors), `cart_cannot_complete`, `insufficient_stock`, `payment_failed`, `idempotency_key_reused` |
@@ -198,6 +206,8 @@ Built on Rails `rate_limit`, with counters in `Rails.cache`. That cache must be 
 | `rate_limit_refresh` | 10 | Per IP: refresh, logout, admin auth providers |
 | `rate_limit_password_reset` | 3 | Per IP |
 
+**Server-side storefronts (6.1).** A storefront that calls the Store API from its own server shares one IP, so every shopper would share one bucket. Mark its publishable key as server-side (Settings → API keys → **Server-side key**, or `"server_side": true` through the Admin API while signed in as staff) and send each shopper's address in `X-Spree-Buyer-IP` (`buyerIp` in `@spree/sdk`). New publishable keys are server-side by default; keys that existed before 6.1 are not. A key for a browser or a mobile app must not be server-side (`"server_side": false`): anyone holding one can choose the address it is rate limited under.
+
 Responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining` and, when limited, `Retry-After`. Inbound payment/fulfillment webhook endpoints have their own fixed limit of 120/min.
 
 ## Custom endpoints and OpenAPI
@@ -212,7 +222,10 @@ How to write the specs is in `spree-resource` § Documenting endpoints.
 
 ## Debugging recipes
 
-- **401 everywhere**: a `pk_` key sent to the Admin API or an `sk_` key to the Store API; a revoked key; an admin JWT older than 5 minutes (refresh via the cookie); a customer token sent to the Admin API (wrong `aud`).
+- **401 everywhere**: a `pk_` key sent to the Admin API or an `sk_` key to the Store API; a key sent as `Authorization: Bearer` instead of `X-Spree-Api-Key` (from 6.1 the message says which); a revoked key; an admin JWT older than 5 minutes (refresh via the cookie); a customer token sent to the Admin API (wrong `aud`).
+- **401 on a cart that belongs to a customer**: the call sent only `X-Spree-Token`. Send the customer's JWT (6.1).
+- **A category or collection 404s, or a collection filter returns nothing**: it is not published on the request's channel (6.1).
+- **403 at dashboard sign-in from another origin**: the origin is not under Settings → Allowed origins (6.1).
 - **403 on Admin**: read `details.required_scope` / `required_permission`. For a key, mint a new one with that scope. For staff, add the key to their role on this store.
 - **Cart 404 right after checkout**: expected. Fetch `GET /orders/{cart_id}`.
 - **Empty list but records exist**: wrong channel (`X-Spree-Channel` or a channel-bound key), product not published on that channel, no price in the requested currency or market, or a silently dropped Ransack filter.
@@ -221,7 +234,8 @@ How to write the specs is in `spree-resource` § Documenting endpoints.
 ## Where to read further
 
 - OpenAPI specs (authoritative):
-  - **Store:** `node_modules/@spree/docs/dist/api-reference/store.yaml`. It's the only spec `@spree/docs` bundles.
+  - **Store, Admin and Seller:** `node_modules/@spree/docs/dist/api-reference/{store,admin,seller}.yaml` (`admin.yaml` and `seller.yaml` ship from 6.1; before that only `store.yaml`).
+  - **A running server (6.1):** `GET /api/v3/<api>/openapi.yaml`, for the Spree version it runs.
   - **Admin:** `spree api endpoints` / `spree api schema` read the copy bundled in the CLI, offline.
   - **Admin and Seller:** the `spree-docs` MCP server mounts `/openapi/api-reference/{admin,seller}.yaml`. GitHub has `docs/api-reference/{admin,seller}.yaml` at your Spree tag.
 - Store API guides: `node_modules/@spree/docs/dist/api-reference/store-api/` (authentication, localization, idempotency, rate limiting, querying, relations)

@@ -73,6 +73,13 @@ Worth knowing:
 - Money-adjacent areas are separate resources: `payments`, `refunds`, `gift_cards`, `store_credits` aren't covered by `orders`. "Can see orders but not refund" needs no special handling.
 - Staff management is `read_staff` / `write_staff` (`/admin_users`, `/invitations`, `/roles`).
 - `api_keys` and `webhooks` are split out from `settings` because they're sensitive. A caller holding `write_api_keys` can only mint keys with scopes it already holds.
+- Tighter from 6.1:
+  - **Webhook endpoints.** Creating one, or changing its subscriptions or URL, needs `write_webhooks` and the read permission of every subject it receives (`read_orders` for `order.*` and `cart.*`, `read_customers` for `customer.*`; `*` and an empty list need all of them). Otherwise: `403` with `details.required_permissions`.
+  - **Allowed origins.** Adding or changing one needs the admin role, or an API key with `write_all`. `write_api_keys` is no longer enough, because an allowed origin reaches every admin's session. Removing one still needs only `write_api_keys`.
+  - **Roles.** Staff can't remove permissions they don't hold themselves from a role.
+  - **Naming a customer on an order** through the Admin API needs `read_customers`.
+  - **Server-side publishable keys.** Only a signed-in staff member can mark a key server-side, not a request made with an API key.
+  - A customer whose email staff change is signed out everywhere (their refresh tokens are revoked), and `customer.email_changed` is published.
 - Custom-field **values** follow their parent resource (`write_products` covers product custom fields). Definitions are `settings`.
 - Exports have no scope of their own. Each export type needs the read key of the resource it exports. Imports need the write key.
 - `read_dashboard` has no write key.

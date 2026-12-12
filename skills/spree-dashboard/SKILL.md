@@ -5,7 +5,7 @@ description: Use when customizing the Spree 6 admin — the React dashboard (`@s
 
 # Spree Dashboard (React admin) — in-app customization
 
-The Spree 6 admin is a React SPA that talks only to the Admin API (`/api/v3/admin/*`). Its packages (`@spree/dashboard`, `-core`, `-ui`) carry the Spree version (`6.0.x`). The symbols listed in `references/public-api.md` are the supported surface; anything else a barrel exports is internal and can move, so check the installed barrel (`node_modules/@spree/dashboard-core/src/index.ts`) when a name doesn't resolve. The Rails `spree_admin` gem no longer exists; there are no ERB views, partials, Stimulus or Turbo to override.
+The Spree 6 admin is a React SPA that talks only to the Admin API (`/api/v3/admin/*`). Its packages (`@spree/dashboard`, `-core`, `-ui`) carry the Spree version (`6.1.x` with Spree 6.1), and `spree upgrade` moves them with the server. The symbols listed in `references/public-api.md` are the supported surface; anything else a barrel exports is internal and can move, so check the installed barrel (`node_modules/@spree/dashboard-core/src/index.ts`) when a name doesn't resolve. The Rails `spree_admin` gem no longer exists; there are no ERB views, partials, Stimulus or Turbo to override.
 
 This skill is for customizing **your own** dashboard app. To ship a customization as an npm package other stores install, see `spree-dashboard-plugins` (same APIs, different packaging).
 
@@ -29,6 +29,8 @@ my-store/
 - Every page is store-scoped: URLs are `/$storeId/...`. Registered paths are written **without** the store prefix.
 
 Stack: Vite, React 19, TanStack Router (file-based) + TanStack Query v5, React Hook Form + Zod, Tailwind v4 + shadcn/ui + Base UI, lucide-react icons, i18next, Biome, `@spree/admin-sdk`.
+
+From 6.1 `@spree/dashboard` and `@spree/seller-dashboard` need `@tanstack/react-router` 1.171 or newer. `spree upgrade` updates only the `@spree/*` packages, so set `"@tanstack/react-router": "^1.171.0"` in the host app's `package.json` yourself, then install. An older version leaves two copies of the router and the app fails to type check.
 
 ### Packages — import from `@spree/dashboard`
 
@@ -149,12 +151,31 @@ tables.orders.addColumn({ key: 'channel_id', label: 'Channel', displayable: fals
 - `ColumnDef`: `key`, `label`, `render`, `className`, `default` (visible by default), `sortable`, `filterable`, `filterType` (`string` default | `boolean` | `number` | `currency` | `date` | `enum` + `filterOptions` | `resource` + `filterResource { queryKey, search, hydrate, getOptionLabel }` | `tags` + `taggableType`), `ransackAttribute`, `displayable`, `expand`, `quickFilter`.
 - Sorting/filtering run server-side through Ransack — the attribute must be in the model's `whitelisted_ransackable_attributes`, or the request fails.
 - Mutations against a table not registered yet (built-ins register when their page first loads) are queued and replayed — safe even for optional features. Built-in table keys include `products`, `orders`, `customers`, `promotions`, `collections`, `stock-levels`, `gift-cards`, `store-credits`, `sellers`, `companies`, `returns`, `price-lists`, …
-- Own list pages: `defineTable<T>('brands', { columns, searchParam, defaultSort, emptyMessage })` + `<ResourceTable tableKey queryKey queryFn searchParams />` (pagination, filter panel, column picker, URL round-trip). `bulkActions` / `rowActions` / `reorder` are props on your own `<ResourceTable>` — you cannot inject them into built-in tables.
+- Own list pages: `defineTable<T>('brands', { columns, searchParam, defaultSort, emptyMessage })` + `<ResourceTable tableKey queryKey queryFn searchParams />` (pagination, filter panel, column picker, URL round-trip). From 6.1 `<ResourceTable>` takes `staleTime` (how long a fetched page stays fresh, in milliseconds), and a `boolean` filter column takes `booleanStatuses: { true, false }`, the `StatusBadge` status of each state's dot in the filter controls. `bulkActions` / `rowActions` / `reorder` are props on your own `<ResourceTable>` — you cannot inject them into built-in tables.
 
 ## Form fields and custom-field widgets
 
 - **Custom field definitions** (no code) already render in the Custom Fields card and save with the form. Swap one definition's widget: `customFieldComponents: { 'specs.color': ColorInput }` (props: `id`, `ariaLabel`, `value`, `onChange`, `definition`).
 - **Real column** on a built-in form: `formFields: { product: [{ name: 'lead_time_days', from: (p) => p?.lead_time_days ?? null }] }` + a slot widget binding the input with `useHostForm()` (`form.register(...)` or `<Controller control={form.control}>`). It hydrates, arms Save, ships in the page's PATCH, and shows server 422s inline. Host forms: `product`, `category`, `collection`, `store`. Never render a nested `<form>`; on order/customer pages use `useOptionalHostForm()` and save yourself.
+- **The product form field `product_publications` is `publications` from 6.1.** A slot widget or plugin that reads or writes that form field must use the new name.
+- `CustomFieldInput` (6.1) renders the input for one custom field value, picked by its field type; `CustomFieldRowLayout` is its label, input and error.
+
+## Order and customer timelines (6.1)
+
+The order and customer pages show a timeline of `Spree::Activity` entries. A page of yours shows a record's timeline with `<ActivityTimeline>`, given the record and the permission that guards it. To render a kind your backend registers (`Spree.activity_kinds.register`, see `spree-events-webhooks`):
+
+```tsx
+import { activityRegistry } from '@spree/dashboard'
+import { StarIcon } from 'lucide-react'
+
+activityRegistry.register({
+  kind: 'loyalty.points_awarded',
+  icon: StarIcon,
+  Summary: ({ activity }) => <>Awarded {String(activity.details?.points)} loyalty points</>,
+})
+```
+
+An entry with no renderer still appears, named by its event. Give the renderer a `subjectType` (`'order'`, `'customer'`) to limit it to one timeline.
 
 Worked code for both paths, plus page actions, a sidebar widget and a custom list page: [references/recipes.md](references/recipes.md).
 
@@ -273,7 +294,7 @@ Tokens: `--background/--foreground`, `--card*`, `--popover*`, `--muted*`, `--pri
 
 ## Translations
 
-i18next, single `translation` namespace, every key under `admin.`. Register with `i18n.addResourceBundle(locale, 'translation', { admin: { … } }, true, true)` at the top of `plugins.ts` (or `defineDashboardPlugin({ locales: { en, de } })`), use `useTranslation()` in components and `labelKey` in registries. Field keys: `admin.fields.<resource>.<attribute>.label|placeholder`, falling back to `admin.fields.<attribute>.*`. Built-in locales: en, de, es, fr, pl, ar, zh-CN. A gem that registers a promotion rule/action, calculator, price rule, collection rule, order routing rule, delivery method rule, commission rule, seller requirement, integration or permission should ship `admin.types.<family>.<code>.{name,description}` — otherwise the API's label (resolved in the store's locale, not the admin's) is shown. Server 422 messages are displayed verbatim — localize them with Rails i18n.
+i18next, single `translation` namespace, every key under `admin.`. Register with `i18n.addResourceBundle(locale, 'translation', { admin: { … } }, true, true)` at the top of `plugins.ts` (or `defineDashboardPlugin({ locales: { en, de } })`), use `useTranslation()` in components and `labelKey` in registries. Field keys: `admin.fields.<resource>.<attribute>.label|placeholder`, falling back to `admin.fields.<attribute>.*`. Built-in locales: en, ar, de, es, fr, ja, nl (6.1), pl, vi, zh-CN. A gem that registers a promotion rule/action, calculator, price rule, collection rule, order routing rule, delivery method rule, commission rule, seller requirement, integration or permission should ship `admin.types.<family>.<code>.{name,description}` — otherwise the API's label (resolved in the store's locale, not the admin's) is shown. Server 422 messages are displayed verbatim — localize them with Rails i18n.
 
 ## Testing
 
@@ -297,7 +318,7 @@ i18next, single `translation` namespace, every key under `admin.`. Register with
 ## Deployment (pointer — see `spree-deployment`)
 
 - **Single node (default):** the `spree_dashboard` gem serves a built dashboard at `/dashboard` from `Spree::Dashboard.dist_path` / `SPREE_DASHBOARD_DIST_PATH` (seller panel at `/sellers`). The official image ships the stock build; bake **your** customized build with `spree build --production [--tag …]` (or `docker build . -f server/Dockerfile`) — it detects `apps/dashboard/` and builds with `VITE_BASE_PATH=/dashboard/` and a relative API URL.
-- **Static host / CDN:** `VITE_SPREE_API_URL=https://api.example.com pnpm build`, deploy `dist/` with a `/* → /index.html` rewrite, HTTPS on both sides (refresh cookie is `SameSite=None; Secure`), and add the origin under **Settings → Developer → Allowed Origins**. One build per environment.
+- **Static host / CDN:** `VITE_SPREE_API_URL=https://api.example.com pnpm build`, deploy `dist/` with a `/* → /index.html` rewrite, HTTPS on both sides (refresh cookie is `SameSite=None; Secure`), and add the origin under **Settings → Developer → Allowed Origins** (scheme and host, no path). From 6.1 sign-in itself answers `403` from an origin that is not on the list, and adding an origin needs the admin role. One build per environment.
 - `VITE_*` values are compiled into the bundle — never put secrets there.
 
 ## Coming from `spree_admin` (Spree 5.x)

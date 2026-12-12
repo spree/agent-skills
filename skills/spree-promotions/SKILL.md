@@ -61,7 +61,11 @@ spree api get "/promotion_actions/calculators?type=create_adjustment"
 
 ### Built-in rules
 
-`currency`, `country`, `channel`, `market`, `item_total`, `product` (any/all/none), `category` (children count; `Spree::Promotion::Rules::Taxon` is a deprecated alias) — their `product_ids=` / `category_ids=` resolve prefixed or raw IDs through the promotion's store, so another store's record raises `RecordNotFound` (and fails validation); a custom rule that links records can reuse `ids_within_store(ids, promotion.store.products)` — `option_value`, `user`, `customer_group`, `first_order`, `user_logged_in`, `one_use_per_user`.
+`currency`, `country`, `channel`, `market`, `item_total`, `product` (any/all/none), `category` (any/all/none from 6.1; children count; `Spree::Promotion::Rules::Taxon` is a deprecated alias), `collection` (6.1; any/all/none) — their `product_ids=` / `category_ids=` resolve prefixed or raw IDs through the promotion's store, so another store's record raises `RecordNotFound` (and fails validation); a custom rule that links records can reuse `ids_within_store(ids, promotion.store.products)` — `option_value`, `user`, `customer_group`, `first_order`, `user_logged_in`, `one_use_per_user`.
+
+**Excluding products (6.1).** A `product`, `category` or `collection` rule whose `match_policy` is `none` leaves only the excluded products at full price. The rest of the order is still discounted: item discounts skip the excluded lines, and a whole-order discount is taken from the other lines and shared among them only. The promotion is refused only when every product in the cart is excluded. Excluded products don't count towards an `item_total` rule's minimum or maximum. Before 6.1 one excluded product in the cart blocked the whole promotion; there is no rule for that any more.
+
+**`promotionable` is deprecated (6.1, removed in 6.6).** The Admin API still accepts `promotionable` on product create and update, and `Spree::Product#promotionable=` logs a deprecation warning. Don't write it in new code. To keep a product out of promotions, add a `product` or `category` rule with `match_policy: 'none'` to every promotion that should skip it, including ones created later. A product that sells gift cards (`gift_card: true`) is never discounted.
 
 ### Built-in actions
 

@@ -12,7 +12,7 @@ description: >-
 
 # Spree Commerce Project (Spree 6)
 
-Spree 6 is a headless commerce platform. The backend runs in Docker, from the prebuilt `ghcr.io/spree/spree` image, and serves the Store, Admin and Seller REST APIs. On top sit TypeScript apps you own: a React admin dashboard and a Next.js storefront, built on typed SDKs. Customization happens *around* the engine — configuration, hooks, events, providers — not by forking it.
+Spree 6 is a headless commerce platform. The backend runs in Docker, from the prebuilt `ghcr.io/spree/spree` image, and serves the Store, Admin and Seller REST APIs. Spree publishes its images only at `ghcr.io/spree`, never on Docker Hub, so always write the registry host. On top sit TypeScript apps you own: a React admin dashboard and a Next.js storefront, built on typed SDKs. Customization happens *around* the engine — configuration, hooks, events, providers — not by forking it.
 
 - **TypeScript and Ruby.** A TypeScript developer can customize the dashboard, handle webhook events and build on the SDKs without writing Ruby. Ruby is for changing the backend itself (`server/`).
 - **Built for AI agents.** Every new store hosts an Admin MCP server (`spree-mcp`), `spree api` calls the Admin API from the terminal (`spree-cli`), and the docs ship with the project (below).
@@ -39,7 +39,8 @@ If `spree` isn't on PATH, use `pnpm exec spree …` or `npx @spree/cli …`. Nev
 | Run specs | `spree test spec/models/…` (RAILS_ENV=test) | `bundle exec rspec spec/models/…` |
 | Rake task | `spree task <name>` for Spree tasks (the CLI adds `spree:`, so leave it off); `spree exec bin/rake <task>` for any other | `bundle exec rake <task>` |
 | Sample data | `spree sample-data` (default store; another store: `spree task load_sample_data STORE_CODE=eu`) | `bin/rails spree:load_sample_data` (`STORE_ID=store_…` or `STORE_CODE=…` to target a non-default store) |
-| Version upgrade | `spree upgrade` | `bundle update spree…`, migrate, `bin/rails spree:upgrade` |
+| Version upgrade | `npx @spree/cli@latest upgrade` (see `spree-upgrade`) | `bundle update spree…`, migrate, `bin/rails spree:upgrade` |
+| Search the installed docs | `spree docs price list` | https://spreecommerce.org/docs/llms.txt |
 | Anything else | `spree exec <cmd>` | `<cmd>` |
 
 Paths written `server/app/...` in these skills mean `app/...` in a classic app.
@@ -51,7 +52,7 @@ my-store/
 ├── server/                 # The Spree API — a full Rails 8.1 app (spree-starter). Your Ruby code lives here.
 │   ├── app/{models,services,workflows,subscribers,controllers,serializers}/
 │   ├── config/initializers/spree.rb   # hooks, registries, dependencies, subscribers
-│   ├── Dockerfile          # builds the production image (API + dashboard)
+│   ├── Dockerfile          # builds the production image (API + dashboard) on ghcr.io/spree/spree-base:6
 │   └── Gemfile
 ├── apps/
 │   ├── dashboard/          # React admin (@spree/dashboard) — plugins in src/plugins.ts
@@ -64,7 +65,7 @@ my-store/
 ```
 
 - **`server/` is the only part that is Spree's.** The apps are ordinary Vite/Next.js projects you own.
-- By default the stack runs the **prebuilt image**. To change Ruby code, run `spree eject` once — compose then builds from `server/`. If eject fails on a fresh stack with `service "web" is not running`, the dev server exited because its database didn't exist yet. `@spree/cli` 3.1.0 has this bug. Releases after it build the dev image, start and wait for Postgres, and prepare the database in a one-off container before starting the stack (also on `spree init` of an ejected project), and they switch older dev compose files to a `pg_isready -h 127.0.0.1` health check. Bump `@spree/cli` in `package.json` and re-run.
+- By default the stack runs the **prebuilt image**. To change Ruby code, run `spree eject` once — the app then runs from the source in `server/`, mounted into the Spree base image (`ghcr.io/spree/spree-base:6-build`; projects created before Spree 6.1 build their own dev image until `spree upgrade` moves them). Eject keeps your data: it copies the current database into a new development database (`spree eject --fresh` starts empty). `spree generate` and `spree add <extension>` offer to eject a prebuilt project first; pass `--yes` to agree up front (`spree generate --yes model SizeGuide`, `spree add klaviyo --yes`). With no terminal, `spree generate` stops and prints that command. If eject fails on a fresh stack with `service "web" is not running`, the dev server exited because its database didn't exist yet. `@spree/cli` 3.1.0 has this bug. Releases after it build the dev image, start and wait for Postgres, and prepare the database in a one-off container before starting the stack (also on `spree init` of an ejected project), and they switch older dev compose files to a `pg_isready -h 127.0.0.1` health check. Bump `@spree/cli` in `package.json` and re-run.
 - Stack: Rails 8.1, Ruby ≥ 3.2; PostgreSQL, MySQL or SQLite. Background jobs run in-process via **Solid Queue** (Mission Control at `/jobs`), Solid Cache; Sidekiq/Redis is optional. The dashboard is served at `/dashboard` by the `spree_dashboard` gem in production (one image, same origin).
 - APIs: Store `/api/v3/store` (publishable key `pk_…`), Admin `/api/v3/admin` (secret key `sk_…` or staff JWT), Seller `/api/v3/seller` (seller JWT + `X-Spree-Seller-Id`). See `spree-api-v3`.
 
@@ -114,20 +115,20 @@ spree migrate | migrate:status | migrate:rollback
 spree generate api_resource Brand name:string   # → spree:api_resource
 spree generate subscriber ErpSync order.placed   # class + registration in initializers/spree.rb
 spree test [path[:line]]      # tests in RAILS_ENV=test; creates the test DB if missing (CLI 3.6+; older: spree rspec)
-spree add --gem <gem>         # adds the gem, runs its installer + migrations; a prebuilt project is ejected first (asks; new dev DB)
-spree eject                    # build from server/ instead of the prebuilt image
-spree build [--production]     # rebuild dev image / build the production image (API + dashboard)
+spree add --gem <gem>         # adds the gem, runs its installer + migrations; a prebuilt project is ejected first (asks; data is copied)
+spree eject [--fresh]          # run from server/ instead of the prebuilt image; keeps your data (--fresh: empty database)
+spree build [--production]     # pull the newer base image for development / build the production image (API + dashboard)
 spree add dashboard            # add apps/dashboard (also: spree add seller-dashboard)
 spree plugin new <name>        # scaffold a dashboard plugin monorepo
-spree update                   # pull latest image, recreate containers (migrations run on boot)
-spree upgrade [--plan]         # bundle update + migrate + spree:upgrade data steps
+spree upgrade [--plan]         # server + @spree/* packages + agent skills + migrations + upgrade steps; --yes with no terminal (see spree-upgrade)
+spree docs <words>             # search the installed docs offline (--json, --limit <n>)
 spree seed | sample-data | user create | api-key create|list|revoke
 spree encryption init [--print]  # add ACTIVE_RECORD_ENCRYPTION_* keys to .env (never overwrites); --print for production
 spree exec bin/rails spree:setup:token  # reprint the first-run admin setup link
 spree api <verb> <path>        # call the Admin API from the terminal (see spree-cli)
 ```
 
-`spree db:reset` is destructive — confirm with the user before running it.
+`spree db:reset` is destructive — confirm with the user before running it. `spree update` is the old name of `spree upgrade`; it still works with a deprecation warning.
 
 ## Where to find Spree documentation
 
@@ -146,6 +147,8 @@ node_modules/@spree/docs/dist/
 └── api-reference/        # Store/Admin API guides + OpenAPI specs
 ```
 
+- `spree docs <words>` searches these files offline and prints the matching pages (path, title, heading, one line of context). A page must contain every word. `spree docs` alone prints where the docs are and their sections.
+- `dist/CHANGELOG.md` holds the release notes of each Spree release (from 6.1). `dist/api-reference/` holds the Store, Admin and Seller OpenAPI files (`store.yaml`, `admin.yaml`, `seller.yaml`; the last two from 6.1).
 - No local package (classic app)? Use https://spreecommerce.org/docs/llms.txt (index) or append `.md` to any docs URL.
 - What changed since Spree 4 and 5, by architecture and business feature: https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions.md (locally: `dist/developer/upgrades/spree-6-vs-older-versions.md`, when the installed docs have it).
 - The **Spree docs MCP server** (`https://spreecommerce.org/docs/mcp`) searches the latest published docs: `claude mcp add --transport http spree-docs https://spreecommerce.org/docs/mcp`.

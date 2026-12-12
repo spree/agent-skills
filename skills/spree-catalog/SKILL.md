@@ -18,8 +18,9 @@ Store ─┬─ Product  (prod_, belongs_to :store — single owner; status draf
        │    │     └── OptionValue × n (optval_)  via option_value_variants
        │    ├── ProductOptionType → OptionType (opt_) — name, label, kind (dropdown|color_swatch|buttons)
        │    ├── ProductCategory → Category (ctg_) — nested tree, permalink "clothing/shirts"
-       │    ├── ProductCollection → Collection (coll_) — flat; manual or automatic (rules)
+       │    ├── ProductCollection → Collection (coll_) — flat; hand-picked, rule-matched, or both (source: manual | rule)
        │    ├── ProductPublication → Channel — visibility per channel, optional time window
+       │    │     (categories and collections are published per channel too: CategoryPublication, CollectionPublication)
        │    ├── Media (media_) — product gallery; primary_media = thumbnail
        │    ├── CustomField (cf_) → CustomFieldDefinition (cfdef_, store-owned)
        │    ├── ProductType (pt_) — template it was created from (optional)
@@ -37,6 +38,7 @@ Store ─┬─ Product  (prod_, belongs_to :store — single owner; status draf
 | `available_on`, `discontinue_on` | Sale window, on top of `status`. |
 | `store` | `belongs_to :store` — a product has exactly one owning store (`Product.for_store(store)`). Defaults to `Spree::Current.store` / `Spree::Store.default`. |
 | `delivery_profile_id` | Required. Stamped on create from the product type, else the store's default profile. |
+| `market_availability`, `market_ids` | Which markets may see and buy the product (6.1): `all` (default), `all_except` or `only`, with the markets in `market_ids`. Write both fields together. A market that excludes a product hides it from listings, search, collections and feeds, and its carts cannot add it. |
 | `product_type_id`, `tax_category_id`, `seller_id`, `tags`, `metadata` | Operational fields (Admin API only). |
 
 Statuses are a plain string column (`Spree::HasStatus`), not a state machine — `product.active?`, `Product.published` (= `status: 'active'`), `Product.not_archived`.
@@ -66,7 +68,7 @@ await admin.products.create({
     prices: [{ currency: 'USD', amount: '29.99' }],
     stock_levels: [{ stock_location_id: 'sloc_xxx', count_on_hand: 50 }],
   }],
-  product_publications: [{ channel_id: 'ch_xxx' }], // Admin API does NOT auto-publish
+  publications: [{ channel_id: 'ch_xxx' }], // Admin API does NOT auto-publish products (`product_publications` before 6.1; that name works until 6.6)
 })
 ```
 
@@ -149,8 +151,9 @@ Editing a type never rewrites existing products. A type with products can't be d
 | | `Spree::Category` (`ctg_`) | `Spree::Collection` (`coll_`) |
 |---|---|---|
 | Shape | Nested tree (`parent`, `descendants`), store-owned | Flat, store-owned |
-| Membership | Assigned (`product.category_ids = [...]`) | Manual, or **automatic** from rules (`available_on`, `sale`, `tag` rule types; `all`/`any` match) |
+| Membership | Assigned (`product.category_ids = [...]`) | Hand-picked, matched by **rules**, or both; any collection can also **exclude** products |
 | URL | `permalink` = full path, e.g. `clothing/shirts` | `permalink` |
+| Visibility | Published per channel; hiding a category hides its subcategories | Published per channel |
 | Use | Navigation | Merchandising: "Summer 2026", "Under $50", "Best sellers" |
 
 ```ruby
@@ -160,11 +163,57 @@ Spree::Product.in_category(shirts)            # includes descendants
 Spree::Product.in_collection(collection)
 ```
 
-- `category_ids=` / `collection_ids=` only accept ids from the product's own store (foreign ids are silently dropped). `collection_ids=` governs **manual** membership only — automatic memberships are rule-derived and survive.
-- **Brand**: model it as a category (if it belongs in navigation) or a collection (if it's a landing page), optionally plus a `brand` custom field. Only build a `Spree::Brand` model (`spree-resource`) if brands need their own data beyond that.
-- `Spree::Taxon` / `Taxonomy` and `product.taxons` are deprecated aliases (removed in 6.1).
+- `category_ids=` / `collection_ids=` only accept ids from the product's own store (foreign ids are silently dropped). `collection_ids=` governs **hand-picked** membership only — memberships created by rules are kept when you write it.
+- **Brand**: Spree has no brand model. A product's brand is a product custom field with the key `brand` (`custom.brand`, short text, storefront-visible). For a brand page, set `collection_condition` on the definition ("Use in collection rules") and create a collection with a `custom_field` rule naming it. Only build your own model (`spree-resource`) if brands need their own data beyond that.
+- `Spree::Taxon` / `Taxonomy` and `product.taxons` are deprecated aliases (removed in 6.3).
 
-Store API: `client.categories.get('clothing/shirts')`, `client.categories.products.list(...)`, `client.collections.products.list('summer-2026')`. Promotions target categories with the `category` rule (see `spree-promotions`).
+Store API: `client.categories.get('clothing/shirts')`, `client.categories.products.list(...)`, `client.collections.products.list('summer-2026')`. A renamed category or collection still answers at its old permalink (6.1): compare the returned `permalink` with the requested one to redirect. Promotions target categories with the `category` rule and collections with the `collection` rule (see `spree-promotions`).
+
+### Collections: rules, hand-picked products, exclusions (6.1)
+
+```typescript
+const collection = await admin.collections.create({
+  name: 'Under $50',
+  rules_match_policy: 'all',                       // 'all' | 'any'
+  rules: [
+    { type: 'price', match_policy: 'less_than', value: '50.00' },
+    { type: 'in_stock', match_policy: 'is_equal_to' },
+  ],
+})
+await admin.collections.products.create(collection.id, ['prod_abc123'])                   // hand-pick
+await admin.collections.exclusions.create(collection.id, { product_id: 'prod_def456' })   // keep out
+```
+
+- Ten rule types: `tag`, `category`, `product_type`, `seller`, `title`, `price`, `sale`, `in_stock`, `available_on`, `custom_field`. `GET /api/v3/admin/collection_rules/types` lists them with the relations each accepts, including types an extension registers. Never hardcode the list.
+- **A collection is automatic while it has `rules`.** The `automatic` param is ignored on write and deprecated (removed from requests in 6.6). Send `rules: []` to remove the rules.
+- One exception after an upgrade: rules left on a collection that was manual in 6.0 stay inactive until its `rules` are next written, even unchanged. The daily regeneration does not apply them. Review them, then save the collection.
+- **Saving rules rebuilds the products in a background job** (`Spree::Collections::RegenerateProductsJob`). The response returns first. Code that reads the products straight away must wait for the job or call `collection.regenerate_products`.
+- Removing products takes out hand-picked ones only. A product the rules match stays; to keep it out, exclude it. A hand-picked product cannot be excluded (`422`): remove it instead.
+- Code that inserts rows into `spree_product_collections` must set `source` (`manual` or `rule`). The column becomes required in 6.4.
+- Code that changes products with `update_all`, `insert_all` or another path that skips callbacks should call `Spree::Product.bulk_auto_match_collections(store, product_ids, changed: [...])` afterwards.
+- `price` and `sale` rules compare in one currency: `preferences.currency`, or the store's default currency when it is empty.
+
+### Publishing categories and collections (6.1)
+
+Like products, categories and collections are published per channel, with an optional window. **The Store API serves one only on channels where it is published.** Anywhere else it is a 404, and filtering products by it returns nothing. A hidden category is also left out of a product's `categories`.
+
+- A category or collection created through the Admin API, the dashboard, CSV import, `Spree.category_create_workflow` or `Spree.collection_create_workflow` is published on every active channel, unless the request sends its own `publications`.
+- **`Spree::Category.create!` / `Spree::Collection.create!` leave the record unpublished, so no storefront shows it.** In seeds, tasks and importers, go through the workflow or publish it yourself:
+
+```ruby
+result = Spree.category_create_workflow.call(store: store, attributes: { name: 'Shirts', parent: clothing })
+category = result.value
+
+# Or, for records created some other way
+store.channels.active.publish_records(Spree::Category, category_ids)
+pos_channel.unpublish_records(Spree::Collection, collection_ids)
+```
+
+- A channel created later starts with none: `POST /api/v3/admin/channels/:id/add_categories` and `add_collections` take a list of ids.
+- Write the set with `publications: [{ channel_id, published_at?, unpublished_at? }]` on the record, or one at a time: `admin.collections.publications.create('coll_xxx', { channel_id: 'ch_pos' })` (`/api/v3/admin/categories/:category_id/publications` for categories).
+- A `publications` set is saved with its record. A row naming a channel the store does not have is a 404. In Ruby, assigning `product.product_publications = [...]` on a saved product needs a `save`.
+- Events: `category.published` / `category.unpublished`, `collection.published` / `collection.unpublished`, `product.published` / `product.unpublished`. They follow the window, so a publication scheduled for next week sends `published` next week. `Spree::Publications::AnnounceJob` sends the scheduled ones and must be on the job schedule (`spree-deployment`).
+- Factories (`:category`, `:collection`) publish on every active channel, like the workflows.
 
 ## Custom fields
 
@@ -172,10 +221,10 @@ Typed, merchant-curated data — no migration, no decorator. A **definition** (`
 
 ```typescript
 const def = await admin.customFieldDefinitions.create({
-  resource_type: 'Spree::Product',
+  resource_type: 'product',          // short name, never a Ruby class name
   namespace: 'properties', key: 'material', label: 'Material',
-  field_type: 'short_text',          // short_text | long_text | rich_text | number | boolean | json
-  storefront_visible: true,          // false = absent from the Store API entirely
+  field_type: 'short_text',          // short_text | long_text | rich_text | number | boolean | json | date | date_time | choice
+  storefront_visible: true,          // false (the default from 6.1) = absent from the Store API entirely
   searchable: true,                  // also: sortable — both make it filterable
 })
 await admin.products.customFields.create('prod_xxx', { custom_field_definition_id: def.id, value: '100% Cotton' })
@@ -189,6 +238,15 @@ store.custom_field_definitions                                    # read definit
 ```
 
 Store API: `?expand=custom_fields`. Filter/sort with the `cf_` key: `q[cf_properties_material_i_cont]=wool`, `sort=-cf_properties_weight`. Custom fields are for people; `metadata` (JSON) is for machines and never reaches the Store API.
+
+Rules that changed in 6.1:
+
+- **A definition's `field_type` and `resource_type` cannot change after it is created.** An update that sends a different one answers `422`. Create a new definition and move the values.
+- **New definitions are hidden from the storefront** unless created with `storefront_visible: true` (Admin API, dashboard and Ruby alike). Seeds and tests that expect the Store API to return a value must send it.
+- `validations` sets rules a value must meet: `required`, `min` / `max`, `regex`, and for a `choice` field `choices: [{ value, label }]` and `multiple`. A value that breaks one is refused with `422`. Sending `validations` replaces every rule.
+- **Fields shoppers fill in.** An order, customer or line item definition can be `storefront_writable` (it must also be `storefront_visible`). The Store API then accepts `custom_fields: [{ key: 'checkout.delivery_date', value: '2026-10-12' }]` on the cart, on registration, on the account and on cart items. `client.customFieldDefinitions.list({ resource_type_eq: 'order' })` lists the writable fields. A line item field is offered per product type: add the definition to the type's `custom_field_definitions`, and read it from the product with `expand: ['line_item_fields']`. See `spree-checkout`.
+- Spree no longer keeps its own data in custom fields: use `payment.gateway_processing_error_messages` and `media.external_url`, not `get_custom_field('gateway.processing_errors')` / `('external.url')`.
+- Channels, catalogs, tax exemption certificates, payment sessions and payment setup sessions no longer take custom fields (`custom_fields` and `set_custom_field` raise). Custom fields on addresses, credit cards, newsletter subscribers, payments, payment sources, refunds and stock levels are deprecated and stop working in 6.6: use `metadata`.
 
 ## Media
 
@@ -206,7 +264,7 @@ await admin.products.media.create('prod_xxx', { media_type: 'external_video', ex
 
 ## Channel visibility ("my product isn't showing")
 
-A product is on a channel only when a `ProductPublication` joins them (optional `published_at`/`unpublished_at` window). The dashboard auto-publishes new products on the default channel; **the Admin API does not**. Write the full set with `PATCH /products/:id { product_publications: [...] }` (absent channels are detached) or bulk with `POST /channels/:id/add_products` / `remove_products`.
+A product is on a channel only when a `ProductPublication` joins them (optional `published_at`/`unpublished_at` window). The dashboard auto-publishes new products on the default channel; **the Admin API does not**. Write the full set with `PATCH /products/:id { publications: [...] }` (absent channels are detached; a channel the store does not have is a 404) or bulk with `POST /channels/:id/add_products` / `remove_products`. The field was `product_publications` before 6.1; that name works on reads and writes until 6.6.
 
 Walk this list:
 
@@ -214,8 +272,11 @@ Walk this list:
 2. Owned by this store? `Spree::Product.for_store(store).exists?(product.id)`
 3. Published on the request's channel? `product.publication_for(channel)` / `Spree::Product.for_channel(channel)`; window open?
 4. Has a base price in the request currency? `product.default_variant.price_in('EUR').persisted?` — products without a price in the current currency are hidden.
-5. B2B: the buyer's catalogs may restrict the assortment (`Spree.products_for_context_service`) — see `spree-b2b`. The same visible set gates anything that takes a variant from the shopper (e.g. wishlist items): a variant the listing wouldn't show is refused.
-6. Meilisearch index stale? `spree task search:reindex`.
+5. Sold in the request's market? `market_availability` / `market_ids` (6.1) — a market that excludes the product hides it completely.
+6. B2B: the buyer's catalogs may restrict the assortment (`Spree.products_for_context_service`, which must accept `market:` from 6.1) — see `spree-b2b`. The same visible set gates anything that takes a variant from the shopper (e.g. wishlist items): a variant the listing wouldn't show is refused.
+7. Meilisearch index stale? `spree task search:reindex`. Run it once after upgrading to 6.1 too.
+
+A category or collection that is missing has its own list: is it published on the request's channel, is its window open, and is every parent category published there?
 
 ## Search
 
@@ -235,6 +296,8 @@ spree task search:reindex        # per store; no-op work for the Database provid
 - Index with **prefixed IDs** (`prod_…`, `ctg_…`), never raw ids.
 - Reindex after bulk imports, provider switch, or changing custom-field `searchable`/`sortable` flags.
 - Ruby scopes: `Product.search(query)`, `.with_option_value(option, value)`, `.with_option_value_ids`, `.in_category`, `.in_categories`, `.in_collection`, `.price_between`, `.in_stock`. Define your own with plain `scope` (there is no `add_search_scope`).
+- **Store API: `q[in_collection]` is the only collection filter** (6.1). It accepts only collections published on the request's channel. Conditions on the `collections` association (`q[collections_id_eq]` and similar) are no longer accepted. `q[in_category]` / `q[in_categories]` skip categories that are not published on the channel.
+- A custom provider that counts in its own index should filter on the buyer's catalogs too: the Store API assigns the buyer to `provider.customer`, and `narrowing_catalogs` returns the catalogs to filter on.
 
 ## Digital assets
 
@@ -250,14 +313,16 @@ CSV imports and exports run through the Admin API (`admin.imports`, `admin.expor
 - `Product#default_image`, `#featured_image`, `#primary_image` are gone → `primary_media`. `OptionType#color?` → `color_swatch?`.
 - `Spree::Product.for_store(store)`, not `Spree::Product.all` — and never assume `Spree::Store.default` exists in jobs/tests; set `Spree::Current.store`.
 - Adding custom product attributes: prefer custom fields. If you truly need a column, add it and extend permitted params with `Spree::Product.additional_permitted_attributes += [:brand_id]` (never `<<` — the array is frozen).
-- Admin API resolves resources by prefixed ID only; the Store API accepts slug or ID. Old slugs are kept in `friendly_id_slugs` but the Store API 404s on them — redirect in the storefront.
+- Admin API resolves resources by prefixed ID only; the Store API accepts slug or ID. A product's old slugs are kept in `friendly_id_slugs` but the Store API 404s on them — redirect in the storefront. A renamed category or collection still answers at its old permalink (6.1).
+- `thumbnail_url` in the Admin and Seller APIs is a 256px image from 6.1. The Store API still returns the original.
+- The Google Merchant Center feed sends each variant's own GTIN from its barcode, and only a valid one (6.1). A product-level `gtin` custom field is used only when the feed holds a single variant of the product.
 - Seller-submitted products: status is not writable by sellers; use submit/approve/reject — see `spree-marketplace`.
 
 ## Where to read further
 
 - `node_modules/@spree/docs/dist/developer/core-concepts/products.md`
 - `node_modules/@spree/docs/dist/developer/core-concepts/media.md`
-- `node_modules/@spree/docs/dist/developer/core-concepts/metafields.md` (custom fields)
+- `node_modules/@spree/docs/dist/developer/core-concepts/custom-fields.md` (`metafields.md` before 6.1), `.../markets.md` (product availability by market)
 - `node_modules/@spree/docs/dist/developer/core-concepts/search-filtering.md`, `.../slugs.md`, `.../imports-exports.md`
 - `node_modules/@spree/docs/dist/developer/how-to/custom-search-provider.md`
 - Related skills: `spree-pricing`, `spree-inventory`, `spree-b2b`, `spree-marketplace`, `spree-i18n`, `spree-typescript-sdk`

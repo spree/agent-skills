@@ -146,14 +146,20 @@ production:
     schedule: every hour at minute 27
 ```
 
-Both are cheap no-ops on a store without sellers. The per-seller interval logic runs inside them, so don't try to express it in cron.
+Both are cheap no-ops on a store without sellers. The per-seller interval logic runs inside them, so don't try to express it in cron. From 6.1, `spree task install:recurring_jobs` adds them when the file lacks them (in development; review and commit), and `DRY_RUN=1 bin/rails spree:install:recurring_jobs` lists what is missing.
 
 **Payout providers.** Providers are registered in `Spree.payout_providers` and chosen per store:
 - `Spree::PayoutProvider::System` is the default. It keeps the books and moves no money.
 - `SpreeStripe::PayoutProvider` (the `spree_stripe` gem) is Stripe Connect. Sellers onboard through Express. Every earning becomes a transfer with `source_transaction` set to the customer's charge. Payouts run on Spree's schedule (the connected account uses a manual schedule), and `payout.paid` / `payout.failed` arrive at `POST /api/v3/webhooks/payouts/:payment_method_id`. In local dev, use `stripe listen --forward-connect-to …` with `STRIPE_CONNECT_SIGNING_SECRET`. Refunds write a reversal row only, since the Stripe transfer reversal is Enterprise.
 - A custom provider subclasses `Spree::PayoutProvider::Base`. See **[references/payout-provider.md](references/payout-provider.md)** for the contract, error semantics, idempotency and the webhook pattern.
 
-When a provider `requires_payout_account?`, add the `payout_account` requirement. Without it, a seller can be approved and sell, but their earnings sit pending.
+When a provider `requires_payout_account?`, add the `payout_account` requirement. Without it, a seller can be approved and sell, but their earnings sit pending. From 6.1 a provider whose `pay!` sends the money declares `self.sends_payouts?` as `true`; the default `false` tells the dashboard that the operator pays by bank and marks the payout paid.
+
+## Invoices (6.1)
+
+A seller is the merchant of record for their own orders, so the invoice for a seller's order is issued by the **seller**, not by the store's business entity. A checkout split across three sellers gives the buyer three invoices. Sellers upload their own invoices through the Seller API (`sellerClient.orders.invoices.create(orderId, { kind, number, file_signed_id })`) or the seller panel. A seller whose sales tax the marketplace collects (`tax_remittance: platform`) is invoiced for by the store's business entity. Invoices generated on a seller's behalf are part of Spree Enterprise; in open source the seller uploads them. An invoice is never edited: correct it with a credit note.
+
+Sellers also set which markets may buy their products (`market_availability`, `market_ids`, choosing from `GET /api/v3/seller/markets`), and read the custom fields shoppers filled in on their orders (6.1).
 
 ## Seller API and seller panel
 
@@ -178,7 +184,7 @@ The full namespace table, operator Admin endpoints and routes are in **[referenc
 **Seller panel.** `@spree/seller-dashboard` is a React SPA sharing `@spree/dashboard-core` and `-ui` with the admin dashboard. `create-spree-app` scaffolds it automatically. In an existing project, run `spree add seller-dashboard`, which creates `apps/seller-dashboard/`. It runs on dev port **5174** (the admin dashboard uses 5173), and production serves it at `/sellers`. Things to know:
 - Only set `VITE_API_PROXY_TARGET` in `.env.local`. **Don't set `VITE_SPREE_API_URL` in dev**, because it bypasses the proxy and breaks the `SameSite=Lax` refresh cookie.
 - Customize in `src/plugins.ts` with `defineDashboardPlugin` imported from `@spree/seller-dashboard` (see `spree-dashboard-plugins`). **Only two slots exist**, `seller.team.actions` and `seller.team.after`. For anything else, add a route. The `seller.form_*` slots belong to the *admin* dashboard.
-- It ships **English, Arabic, German, French, Polish and Simplified Chinese** (`src/locales/{en,ar,de,fr,pl,zh-CN}.json`). Each seller user picks a language in the account dialog; it's saved as `selected_locale` on their account (`PATCH /seller/me`) and adopted at sign-in on any browser. Switching reloads the page. To add a language, drop another `src/locales/<code>.json` into the panel — it's discovered from the bundle files, not the API. There's no branding config: restyle through Tailwind and override translation keys for copy.
+- It ships **English, Arabic, Dutch (6.1), French, German, Japanese, Polish, Simplified Chinese and Vietnamese** (`src/locales/{en,ar,de,fr,ja,nl,pl,vi,zh-CN}.json`). Each seller user picks a language in the account dialog; it's saved as `selected_locale` on their account (`PATCH /seller/me`) and adopted at sign-in on any browser. Switching reloads the page. To add a language, drop another `src/locales/<code>.json` into the panel — it's discovered from the bundle files, not the API. There's no branding config: restyle through Tailwind and override translation keys for copy.
 - The account dialog edits the signed-in person (name, photo, language) via `PATCH /seller/me`; the seller business (public profile) is `PATCH /seller/profile`. Keep that split in custom UIs.
 
 For sample data in development, run `spree task sellers:sample_data` (native: `bin/rails spree:sellers:sample_data`). It signs in as `seller@example.com` / `spree123` and refuses to run outside development and test.
@@ -186,7 +192,7 @@ For sample data in development, run `spree task sellers:sample_data` (native: `b
 ## Gotchas
 
 - **Storefronts and back offices must handle `OrderGroup` results** from completion. This is the most common marketplace bug.
-- **Missing recurring jobs**: the sweep and the pending-transfer retry must be in `recurring.yml` or your scheduler. Nothing warns you if they're absent.
+- **Missing recurring jobs**: the sweep and the pending-transfer retry must be in `recurring.yml` or your scheduler. Nothing warns you at run time if they're absent. From 6.1 the `install:recurring_jobs` step of `spree upgrade` fails on a deployed server while a schedule file it can read lacks one. On an app without Solid Queue and with no schedule file it can read, it only prints the list and passes, so check the schedule yourself: don't rely on the upgrade failing.
 - **The catch-all commission rate sits above specific ones**: everything below it is unreachable, and new rates land on top.
 - **A `seller_rule` naming no sellers matches nothing**, and a fixed rate with no amount for a currency is skipped for that currency.
 - **Enabling auto-approve on an open marketplace** removes the only human gate.

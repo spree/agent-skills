@@ -13,6 +13,7 @@ Providers are stateless and built with no arguments. Everything request-specific
 | `reverse!(seller_transfer)` | A refund reverses part of an earning | Claw the money back if your rail can. Otherwise treat this as a no-op that completes the row. Core writes the reversal row either way |
 | `available_payout(seller, currency)` | Before the sweep | The payable amount, or `nil` for no limit. **Raise** if you can't find out, because `nil` means "settle everything" |
 | `self.requires_payout_account?` | | When true, core won't credit a seller until they're payable (`payouts_enabled_at`) |
+| `self.sends_payouts?` (6.1) | | Does `pay!` send the money to the seller? Return `true` when it does. The default, `false`, tells the dashboard that the operator pays by bank and marks the payout paid |
 | `onboarding_url(seller, refresh_url:, return_url:)` | Seller clicks "connect" | Mint a fresh hosted link, or return `nil`. Raise `Spree::Core::GatewayError`, which becomes a 422 |
 | `onboarded?(seller)` | Rendering the checklist or at approval | Ask your API directly. Don't read the cached stamp |
 | `onboarding_state(seller)` / `onboarding_message(seller)` | Checklist | `:action` / `:pending` / `:rejected` / `nil`, plus free text |
@@ -39,6 +40,7 @@ module MyApp
     def self.display_name = 'Acme Bank Rails'
     def self.reference_system = 'acme'
     def self.requires_payout_account? = true
+    def self.sends_payouts? = true            # 6.1: `pay!` below sends the money
     def self.available_for_store?(store) = store.integrations.active.exists?(type: 'MyApp::AcmeIntegration')
 
     def onboarded?(seller)

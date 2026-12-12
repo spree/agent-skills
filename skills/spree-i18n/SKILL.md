@@ -11,7 +11,7 @@ Three separate translation surfaces:
 |---|---|---|
 | **Merchant content** (product names, descriptions, slugs, category names…) | [Mobility](https://github.com/shioyama/mobility) translation tables | `spree_<model>_translations` tables; edited in the dashboard or via the Admin API |
 | **Backend strings** (emails, validation errors, API error messages) | Rails I18n + `Spree.t` | `config/locales/<locale>.yml`; community `spree_i18n` gem |
-| **Dashboard UI** (the React admin) | i18next JSON bundles | `@spree/dashboard` ships `ar de en es fr pl zh-CN`; plugins register their own |
+| **Dashboard UI** (the React admin) | i18next JSON bundles | `@spree/dashboard` ships `ar de en es fr ja nl pl vi zh-CN` (`nl` from 6.1); plugins register their own |
 
 Which locales a store offers is decided by its **Markets** (each market has `default_locale` + `supported_locales`) — see `spree-data-model` / markets docs.
 
@@ -110,7 +110,9 @@ await admin.translations.batch([
 ])
 ```
 
-`resource_type` tokens are underscored model names (`product`, `option_type`, `option_value`, `category`, `collection`, `product_type`, `store`, `policy`, `seller`). All entries succeed or none do. Secret keys need `write_<resource>` for every resource type in the batch. Translations are **not** written through `PATCH /products/:id`.
+`resource_type` tokens are underscored model names (`product`, `option_type`, `option_value`, `category`, `collection`, `product_type`, `store`, `policy`, `seller`, and from 6.1 `custom_field_definition`, `custom_field_choice` and `custom_field`). All entries succeed or none do. Secret keys need the write permission of every record in the batch: `write_<resource>` for most types (`write_products` for a product), and for the three custom field types the permissions named below. Translations are **not** written through `PATCH /products/:id`.
+
+**Custom fields are translatable from 6.1.** A definition's `label`, each choice's `label` of a `choice` field, and `short_text`, `long_text` and `rich_text` values take translations; other value types don't (`422`). The Store API returns them in the request's locale. A plain write always sets the default-language text, and the Admin API reads back the default language whatever locale the request carries: read and write translations through the translations endpoints (`client.customFieldDefinitions.translations.get('cfdef_xxx')`, `client.translations.batch([...])`). A product's translatable custom field values are listed under `children` of `client.products.translations.get('prod_xxx')`. Writing a value's translation needs the permission of its record (`write_products`); labels and choices need `write_settings`.
 
 Bulk CSV: `Spree::Exports::ProductTranslations` / `Spree::Imports::ProductTranslations` (dashboard import/export; see `spree-reporting`).
 

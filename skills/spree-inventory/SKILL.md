@@ -7,7 +7,7 @@ description: Use when working with stock in Spree 6 — StockLevel counters (cou
 
 Stock is tracked **per variant per location**. A variant has no single stock count — it has a `Spree::StockLevel` (`sl_`) at each `Spree::StockLocation` (`sloc_`) that carries it. Every change is a `Spree::StockMovement` (`sm_`) that names its cause.
 
-Coming from 5.x (`Spree::StockItem`, stock decremented at order completion, `Spree::StockMovement` with a bare signed quantity)? The alias `Spree::StockItem = Spree::StockLevel` exists until 6.1 — write new code against `StockLevel`. See **spree-upgrade-5-to-6**.
+Coming from 5.x (`Spree::StockItem`, stock decremented at order completion, `Spree::StockMovement` with a bare signed quantity)? The alias `Spree::StockItem = Spree::StockLevel` exists until 6.3 — write new code against `StockLevel`. See **spree-upgrade-5-to-6**.
 
 ## The counters
 
@@ -88,7 +88,7 @@ production:
     schedule: every minute
 ```
 
-Without it, expired holds still stop counting at read time, but rows and `reserved_count` linger until the next recount.
+Without it, expired holds still stop counting at read time, but rows and `reserved_count` linger until the next recount. New projects already schedule it. From 6.1, `spree task install:recurring_jobs` (in development; `bin/rails spree:install:recurring_jobs` without the CLI) adds every Spree job the file lacks, and `spree upgrade` runs it as its last step.
 
 ## Backorders
 
@@ -150,7 +150,7 @@ Both documents are received the same way: each physical delivery is a `Spree::St
 
 ## Events
 
-`stock_level.created/.updated/.deleted` (legacy `stock_item.*` names are dual-emitted until 6.1), `stock_movement.*`, `stock_reservation.*`, `stock_transfer.*` (+ `draft`, `ready_to_ship`, `shipped`, `partially_received`, `received`, `over_received`, `canceled`), `purchase_order.*` (+ `draft`, `ordered`, `partially_received`, `received`, `over_received`, `canceled`), `stock_receipt.*`, `supplier.*`. A `stock_level.updated` subscriber is the usual hook for back-in-stock notifications or pushing counts to a marketplace channel — compute availability from the payload/record, and remember counter-only writes (allocation/reservation) also touch the level.
+`stock_level.created/.updated/.deleted` (legacy `stock_item.*` names are dual-emitted until 6.5), `stock_movement.*`, `stock_reservation.*`, `stock_transfer.*` (+ `draft`, `ready_to_ship`, `shipped`, `partially_received`, `received`, `over_received`, `canceled`), `purchase_order.*` (+ `draft`, `ordered`, `partially_received`, `received`, `over_received`, `canceled`), `stock_receipt.*`, `supplier.*`. A `stock_level.updated` subscriber is the usual hook for back-in-stock notifications or pushing counts to a marketplace channel — compute availability from the payload/record, and remember counter-only writes (allocation/reservation) also touch the level.
 
 ## Gotchas
 

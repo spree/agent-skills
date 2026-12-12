@@ -9,7 +9,8 @@ description: >-
   Common phrasings include "spree api", "spree CLI", "call the admin API from the terminal", "spree
   api get", "inspect this order", "why is this Spree request failing", "list admin endpoints", "spree
   auth". Also covers the project-side dev commands agents reach for while debugging (`spree shell`,
-  `spree test`, `spree console`, `spree add`, `spree plugin new`). For SDK/TypeScript integration use
+  `spree test`, `spree console`, `spree docs`, `spree add`, `spree plugin new`) and the commands that
+  work inside a deployed image. For SDK/TypeScript integration use
   spree-typescript-sdk; for raw API protocol details use spree-api-v3.
 ---
 
@@ -160,9 +161,36 @@ spree plugin new brands                 # scaffold a dashboard plugin repo (the 
 spree encryption init [--print]         # add Active Record encryption keys to .env (never overwrites; --print only prints a set)
 spree add mcp                           # add the Admin MCP server gem (spree_mcp) — see spree-mcp
 spree add paypal                        # add spree_paypal_checkout at the project's Spree version (6.0.3+)
+spree add klaviyo                       # add spree_klaviyo at the project's Spree version (6.1+)
 spree task openapi:generate             # write server/openapi/admin.yaml from the app's rswag specs — see spree-resource
+spree task install:recurring_jobs       # add the scheduled jobs config/recurring.yml lacks (development only) — see spree-deployment
 spree filters types                     # TypeScript typings for your app's custom list filters, into each app under apps/
+spree docs price list                   # search the installed docs offline — below
+spree eject [--fresh]                   # run from server/ instead of the prebuilt image; copies your data (--fresh: empty database)
+spree build                             # ejected project: pull the newer Spree base image
+spree upgrade --yes [--no-base-image]   # upgrade Spree — see spree-upgrade
 ```
+
+**With no terminal, the commands that ask need `--yes`.** `spree upgrade` stops with an error that names the command (`spree upgrade --yes`). `spree generate` stops the same way when it must eject a prebuilt project first (`spree generate --yes model SizeGuide`). `spree add <extension>`, `spree build` and `spree db:reset` take `--yes` too. Don't pass it to a destructive command the developer did not ask for.
+
+`spree api-key list --json` and `spree auth list --json` print JSON for scripts. A secret key's `token` is `null` in that output: it is stored only as a digest.
+
+### `spree docs` (search the installed docs)
+
+Searches the docs the `@spree/docs` package installed with the project, which match the project's Spree version. It works offline. The docs MCP server searches the latest published docs instead.
+
+```bash
+spree docs                         # where the docs are and their sections
+spree docs price list              # matching pages: path, title, heading, one line of context
+spree docs order.placed --limit 5  # at most 5 matches (default 10)
+spree docs price list --json       # { docs: { path, version }, query, results: [{ path, title, heading, excerpt }] }
+```
+
+A page must contain every word. It exits with 1 when nothing matches or `@spree/docs` is not installed, and with 2 on a usage error.
+
+### Inside a deployed image
+
+An image built on the Spree base image (`ghcr.io/spree/spree-base`) has the CLI inside and sets `SPREE_CLI_RUNNER=direct`. There the CLI runs in the container itself, and only these commands work: `spree migrate`, `spree migrate:status`, `spree migrate:rollback`, `spree task <name>`, `spree upgrade` (only the post-deploy upgrade steps), `spree console`, `spree seed` and `spree exec <command>`. Every other command stops and tells you to run it on your machine. See `spree-deployment`.
 
 ### `spree sdk generate` (extension packages)
 

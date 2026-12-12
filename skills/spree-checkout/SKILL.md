@@ -41,12 +41,16 @@ Built-in advisory requirements (reported on every cart read):
 | `line_items_required` | `cart` | Cart is empty |
 | `email_required` | `address` | No email |
 | `ship_address_required` | `address` | Something ships and there's no address |
+| `ship_address_outside_market` | `address` | The shipping address is in a country the cart's market does not sell to (6.1) |
 | `delivery_method_required` | `delivery` | A fulfillment has no delivery method selected |
+| `delivery_unavailable` | `delivery` | Part of an item cannot be delivered to the shipping address |
+| `not_available_in_market` | `cart` | An item's product is not sold in the cart's market, e.g. after the customer switched country (6.1) |
 | `payment_required` | `payment` | Valid payments don't cover `amount_due_at_checkout` |
 | `po_number_required` | `address` | The buyer's company requires a PO number (staff-keyed carts exempt) |
 | `order_minimum_not_met` | `cart` | Below the B2B order minimum |
+| `custom_field_required` | `payment` (order field), `cart` (line item field) | A required custom field the shopper fills in has no value (6.1). `field` is the definition's `full_key`; a line item field also names the line in `line_item_id` |
 
-Completion-only checks (`call(completion: true)`, run inside `Carts::Complete` because they load every line item): `out_of_stock`, `discontinued`, `quantity_rule_violated` (all `step: 'cart'`), and `guest_checkout_not_allowed`.
+Completion-only checks (`call(completion: true)`, run inside `Carts::Complete` because they load every line item): `out_of_stock`, `discontinued`, `quantity_rule_violated`, `not_orderable` (all `step: 'cart'`), and `guest_checkout_not_allowed`.
 
 **An empty `requirements` array does not guarantee completion will succeed.** Treat a failed completion as a normal path.
 
@@ -125,7 +129,9 @@ Removing a step only removes the **label**. Requirements filed under it still ga
 
 ### Storing the data a requirement checks
 
-`Spree::Cart` has a `metadata` JSON column the Store API accepts on `PATCH /api/v3/store/carts/:id` (merged, not replaced). Carts do **not** include `Spree::HasCustomFields`. At completion the cart's `metadata` is **deep-copied onto the order** (and, for a checkout split between sellers, onto every child order and the `OrderGroup`), so `order.metadata['vat_number']` is still there after placement. After that the two are independent — editing one never changes the other. **Treat those keys as customer input:** shoppers write cart metadata through the Store API, so never keep anything your code later trusts there (fraud/approval flags, prices, entitlements) — use a staff-only field, custom field or your own column for that.
+**For input the shopper gives you (a delivery date, a gift message, an engraving), prefer a custom field from 6.1.** An order or line item definition marked `storefront_writable` (and `storefront_visible`) is written through the Store API: `client.carts.update(cart.id, { custom_fields: [{ key: 'checkout.delivery_date', value: '2026-10-12' }] }, opts)`, or `custom_fields` on a cart item. Spree checks each value against the field's rules (`422` naming the field), a required field reports the `custom_field_required` requirement by itself, and completing checkout copies the values to the order (and to every seller's order). `client.customFieldDefinitions.list({ resource_type_eq: 'order' })` lists the writable fields. A key that is not a writable field of the store is refused. Don't register your own requirement for these.
+
+`Spree::Cart` also has a `metadata` JSON column the Store API accepts on `PATCH /api/v3/store/carts/:id` (merged, not replaced). Use it for data with no rules or label. At completion the cart's `metadata` is **deep-copied onto the order** (and, for a checkout split between sellers, onto every child order and the `OrderGroup`), so `order.metadata['vat_number']` is still there after placement. After that the two are independent — editing one never changes the other. **Treat those keys as customer input:** shoppers write cart metadata through the Store API, so never keep anything your code later trusts there (fraud/approval flags, prices, entitlements) — use a staff-only field, a custom field that is **not** `storefront_writable`, or your own column for that. A `storefront_writable` custom field is customer input too.
 
 ## Completion: `Spree::Carts::Complete`
 
@@ -149,7 +155,7 @@ Three phases with explicit transaction boundaries:
 - **Idempotent.** A double-click, retry, or a payment webhook racing the customer's return gets the **same order back** — the replay step returns `cart.order`, the unique `spree_orders.cart_id` index catches concurrent winners (`RecordNotUnique` re-enters and replays), and a live `completing_at` claim (5-minute TTL) returns `completion_in_progress` (API: `409`).
 - **Crash recovery.** If the process dies after the order commit, the next attempt (or `Spree::Orders::FinalizeStaleDraftsJob`) re-runs Finalize instead of charging again.
 - **Pre-capture failure rolls back.** A payment failure before any money is captured destroys the draft order, re-points payments/sessions/reservations/coupons back to the cart, and clears `completing_at` — the customer can fix and retry.
-- **Guest token carries over.** The order gets `token: cart.token`, so a guest reads their order with the same `X-Spree-Token`.
+- **Guest token carries over.** The order gets `token: cart.token`, so a guest reads their order with the same `X-Spree-Token`. This holds for guests only: once a cart belongs to a customer, the token alone opens neither the cart nor its order (6.1, see "Login" below).
 - **Totals are recomputed at the last moment**, so a price or promotion that changed during review can't produce a wrong charge.
 
 ## Workflow hooks around checkout
@@ -194,13 +200,15 @@ Side effects (emails, ERP push) belong in an `order.placed` event subscriber, no
 - **Ownership guard:** `ship_address_id=` / `bill_address_id=` only accept an address from the customer's own book (or their company's). Anything else silently resolves to `nil` — a guest can never select an address by ID.
 - **`use_shipping: true`** copies the shipping address onto billing (shipping is canonical). `use_billing` is deprecated.
 - Address fields: `first_name`, `last_name`, `address1`, `city`, `postal_code`, `country_code`, `state_code`.
-- Signed-in customers get blank slots auto-filled from saved defaults.
+- Signed-in customers get blank slots auto-filled from saved defaults (from 6.1 only when the cart's market sells to the address's country).
+- **A cart ships only inside its market (6.1).** Saving a shipping address in a country the cart's market does not sell to answers `422` with `ship_address_outside_market` in the error's `details.code`. A storefront should offer only the market's countries. To ship elsewhere, move the cart: send `market_id` in the same update as the address. Sending the market's `currency` instead works only when no other market uses that currency: Spree picks the first market with it, and leaves a cart that already has that currency where it is. A cart that already holds such an address reports the `ship_address_outside_market` requirement and cannot complete.
+- A staff draft order accepts any address while it is edited, and is refused at completion when the address is outside its market. **An order's market, channel and currency are set when it is created** and never change: the Admin API takes `market_id`, `channel_id` and `currency` on order create only, and an update that sends them answers `200` and ignores them. An integration that creates orders must send the `market_id` of the market that sells to the shipping country. Carts are different: a shopper can still move a cart to another market.
 
 Changing the address re-prices items, rebuilds delivery proposals and re-estimates tax (`cart.recalculate_for_address_change!`).
 
 ## Payment sessions
 
-Sessions are **scoped to the cart**: `POST /api/v3/store/carts/:cart_id/payment_sessions` looks the cart up first, so a session id from another cart 404s. Create/update run under the cart row lock; `complete` deliberately doesn't hold the lock across the gateway call — `PaymentSession#settle_payment!` serializes locally, so a confirm racing the gateway webhook records the capture once. Only `complete` resolves an already-completed cart (the webhook may have finished checkout first); creating a session on a completed cart 404s. See `spree-payments`.
+Sessions are **scoped to the cart**: `POST /api/v3/store/carts/:cart_id/payment_sessions` looks the cart up first, so a session id from another cart 404s. On a cart that belongs to a customer, every payment session call needs the customer's JWT (6.1); the cart token alone answers `401` `authentication_required`. A cart offers only the payment methods whose rules pass for its channel, market, total, customer and company (6.1, see `spree-payments`). Create/update run under the cart row lock; `complete` deliberately doesn't hold the lock across the gateway call — `PaymentSession#settle_payment!` serializes locally, so a confirm racing the gateway webhook records the capture once. Only `complete` resolves an already-completed cart (the webhook may have finished checkout first); creating a session on a completed cart 404s. See `spree-payments`.
 
 ## Store API / SDK checkout sequence
 
@@ -210,6 +218,7 @@ const client = createClient({ baseUrl, publishableKey: 'pk_…' })
 
 let cart = await client.carts.create()
 const opts = { spreeToken: cart.token }            // guests: persist cart.id + cart.token
+// signed-in customer: { token: jwt } on every cart and order call — the cart token alone answers 401 (6.1)
 
 await client.carts.items.create(cart.id, { variant_id: 'variant_…', quantity: 1 }, opts)
 
@@ -240,11 +249,12 @@ Every write returns the whole cart with fresh totals and `requirements` — neve
 ## Login: associate and merge
 
 - `client.carts.associate(cartId, { token: jwt, spreeToken: cart.token })` (`PATCH /carts/:id/associate`) claims a guest cart for the signed-in customer. It requires **both** the JWT and the cart token, only claims guest carts (or the caller's own), fills email and blank addresses from the customer's defaults.
+- **Once a cart belongs to a customer, its token alone no longer opens it (6.1).** That covers the cart, anything saved on it (its tax registration included) and the order it becomes. A call with the cart token and no sign-in answers `401` with the code `authentication_required`: sign the customer back in, then repeat the call with their JWT. Another signed-in customer who holds the token gets `403`. A guest's cart and a guest's order are unchanged, and so is the order of a guest who creates an account at checkout. In 6.0 the token kept working after the customer took the cart over.
 - The API does **not** auto-merge with the customer's other open carts (`customer.carts.where(store: current_store)` lists them — `Spree::Cart` rows). To fold two carts together, call `Spree.cart_merge_workflow.call(cart: survivor, other_cart: guest_cart, customer:)` (or `survivor.merge!(guest_cart)`) from your own endpoint/subscriber. A currency mismatch fails and keeps both carts. Policy (keep the larger cart, cap quantities) goes in a `carts.merge.validate` hook.
 
 ## After completion
 
-- The completed cart is read-only and **404s on every Store API cart endpoint** (the cart scope is `incomplete`). Read the order via `client.orders.get(order.id, {}, { spreeToken })`.
+- The completed cart is read-only and **404s on every Store API cart endpoint** (the cart scope is `incomplete`). Read the order via `client.orders.get(order.id, {}, { spreeToken })` for a guest, or `client.orders.get(order.id, {}, { token: jwt })` for a signed-in customer (the cart token alone answers `401` on a customer's order, 6.1).
 - `POST /carts/:id/complete` is the exception: re-posting (with the cart id, or the returned order/group id) returns the existing order.
 - Storefronts should drop the stored cart id/token once `complete` succeeds.
 
@@ -255,7 +265,9 @@ Every write returns the whole cart with fresh totals and `requirements` — neve
 3. `payment_required` though the customer paid → a gift card or store credit was removed: **any item change runs `Spree::Carts::Recalculate`, which unapplies gift cards and checkout store credit**. Re-apply after editing items.
 4. `coupon_code_unavailable` → the cart no longer holds its single-use batch code (another cart took it over, or an order used it). The next cart read drops it with a warning; the shopper re-reviews the total (see `spree-promotions`).
 5. `delivery_method_required` with no rates → the address has no matching delivery zone; `cart.warnings` carries `delivery_unavailable` per item.
-6. A custom requirement never clears → your `satisfied:` lambda reads data the storefront never writes (e.g. `custom_fields` on a cart — use `metadata`).
+6. A custom requirement never clears → your `satisfied:` lambda reads data the storefront never writes. `custom_field_required` never clears → the storefront does not send the field (`custom_fields: [{ key, value }]` on the cart or the item), or the definition is not `storefront_writable`.
+7. `ship_address_outside_market` / `not_available_in_market` → the address or an item does not belong to the cart's market. Change the address, remove the item, or move the cart with `market_id`.
+8. `401 authentication_required` on a cart that worked a moment ago → a customer took the cart over. Send their JWT.
 7. Rejected by a hook → the error message comes from `workflow.reject!` / `workflow.errors` in some `carts.complete.validate` handler; `Spree.hooks.keys` lists registrations.
 
 ## Testing
