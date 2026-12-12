@@ -147,7 +147,7 @@ Build UI pickers from `GET /api/v3/admin/reporting/schema` (`adminClient.reporti
 
 Built-in types (`Spree.export_types`): Products, ProductTranslations, Orders, Customers, GiftCards, NewsletterSubscribers, CouponCodes, PriceListPrices, PurchaseOrders, Report, and from 6.1 Invoices and Carts. Prefix `exp_`.
 
-The `carts` export (6.1) holds the carts that never became an order, with a Status column (`active` / `abandoned`); "all records" means every open cart, never a completed one. A cart is abandoned once it has not changed for the store's `abandoned_cart_after_hours` window (24 hours by default). The reports' `:carts` base counts abandoned carts by the same rule, and the Admin API lists them at `GET /api/v3/admin/carts?q[with_status][]=abandoned` (`read_orders`), so a report's count and the list agree.
+The `carts` export (6.1) holds the carts that never became an order, with a Status column (`active` / `abandoned`); "all records" means every open cart, never a completed one. A cart is abandoned once it has not changed for the store's `abandoned_cart_after_hours` window (24 hours by default). The reports' `:carts` base counts abandoned carts by the same rule, within a time range anchored on when each cart was started (`created_at`). The Admin API lists them at `GET /api/v3/admin/carts?q[with_status][]=abandoned` (`read_orders`), with no date filter unless you add one. So a report's count matches the list only when its time range covers the start date of every abandoned cart: filter the list by `created_at` to compare the two.
 
 Flow: create → `export.created` event → `Spree::ExportSubscriber` enqueues `Spree::Exports::GenerateJob` → CSV attached to private storage → email to the requesting admin user (none for API-key-created exports).
 

@@ -38,7 +38,7 @@ Every event below reaches both subscribers and webhook endpoints. Payloads are t
 | Stock transfer | lifecycle, `stock_transfer.draft`, `.ready_to_ship`, `.shipped`, `.partially_received`, `.over_received`, `.received`, `.canceled` |
 | Purchase order | lifecycle, `purchase_order.draft`, `.ordered`, `.partially_received`, `.over_received`, `.received`, `.canceled` |
 | Supplier | lifecycle |
-| Return | lifecycle, `return.requested`, `.approved`, `.received`, `.refunded`, `.refund_completed` (6.1, once when the return's refunds are settled and money went back; the event to email the customer from), `.canceled` |
+| Return | lifecycle, `return.requested`, `.approved`, `.received`, `.refunded`, `.refund_completed` (6.1, once when the return's refunds are settled and money went back; the event to email the customer from on 6.1; 6.0 has only `.refunded`), `.canceled` |
 | Exchange | lifecycle, `exchange.requested`, `.approved`, `.received`, `.fulfilled`, `.canceled` |
 | Claim | lifecycle, `claim.opened`, `.approved`, `.denied`, `.resolved`, `.canceled` |
 

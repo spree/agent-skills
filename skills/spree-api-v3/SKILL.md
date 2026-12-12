@@ -186,9 +186,9 @@ Amounts are decimal **strings** (`"29.99"`), each paired with a `display_*` form
 
 Send `Idempotency-Key: <uuid>` (max 255 chars) on POST/PUT/PATCH/DELETE. For 24 hours a retry with the same key and body replays the stored response (header `Idempotent-Replayed: true`). Reusing a key with a different body returns 422 `idempotency_key_reused`. The SDKs and the CLI add the key automatically.
 
-- **A retry while the first attempt is still running gets `409` `idempotency_key_in_progress` with a `Retry-After` header (6.1).** The operation never runs twice at once. Wait the seconds in `Retry-After` and send the same request again: it then receives the first attempt's response. The SDKs do this for you. A client of your own that retries writes must do the same, and must not treat this `409` as a failure.
+- **A retry while the first attempt is still running gets `409` `idempotency_key_in_progress` with a `Retry-After` header (6.1).** The operation never runs twice at once. Wait the seconds in `Retry-After` and send the same request again: once the first attempt has finished, the retry receives its response if that response was cached (next point), and runs the request itself if it was not. The SDKs do this for you. A client of your own that retries writes must do the same, and must not treat this `409` as a failure.
 - Only a final answer is cached. `5xx`, `429`, `425`, and the `409`s `cart_already_updated` and `completion_in_progress` are not, so a retry with the same key runs the request again.
-- Retry with the same credentials as the first attempt: a cached response is returned only to the caller that produced it (customer JWT, cart token or secret key). A publishable key alone identifies nobody, so the key has no effect on such a request.
+- Retry with the same credentials as the first attempt: a cached response is returned only to the caller that produced it (customer JWT, cart token or secret key). A publishable key alone identifies nobody, so the key has no effect on such a request: nothing is cached and no `409` is given. That is the case for a guest's `POST /carts`, where a concurrent retry can leave a second, empty cart.
 
 ## Errors
 
