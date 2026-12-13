@@ -214,4 +214,4 @@ Env: `MEILISEARCH_URL` (default `http://localhost:7700`), `MEILISEARCH_API_KEY`.
 - `node_modules/@spree/docs/dist/developer/dashboard/deployment.md`
 - `node_modules/@spree/docs/dist/developer/providers/observability.md`
 - https://spreecommerce.org/docs/developer/deployment/quickstart
-- Related skills: `spree-performance` (queue and worker tuning), `spree-upgrade` (release-phase upgrades), `spree-security` (secrets, encryption keys), `spree-multi-tenant` (root domain, cookies, hosts)
+- Related skills: `spree-performance` (queue and worker tuning), `spree-upgrade` (release-phase upgrades), `spree-security` (secrets, encryption keys), `spree-multi-tenant` (Enterprise multi-tenant SaaS)

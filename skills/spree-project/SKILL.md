@@ -141,10 +141,10 @@ node_modules/@spree/docs/dist/
 │   ├── core-concepts/    # products, carts, orders, payments, fulfillments, markets, …
 │   ├── customization/    # quickstart, configuration, workflows, dependencies, decorators, permissions, validations
 │   ├── providers/        # ERP, PIM, DAM, fulfillment, payouts, SSO, observability
-│   ├── how-to/           # custom payment method, delivery rate provider, search provider, B2B, marketplace…
+│   ├── how-to/           # custom payment method, delivery rate provider, search provider, B2B, marketplace, SaaS…
 │   ├── dashboard/        # React admin: customization, plugins, recipes
-│   ├── sdk/  storefront/  multi-tenant/  security/  deployment/  upgrades/  tutorial/
-└── api-reference/        # Store/Admin API guides + OpenAPI specs
+│   ├── sdk/  storefront/  security/  deployment/  upgrades/  tutorial/
+└── api-reference/        # Store/Admin/Seller/Platform API guides + OpenAPI specs
 ```
 
 - `spree docs <words>` searches these files offline and prints the matching pages (path, title, heading, one line of context). A page must contain every word. `spree docs` alone prints where the docs are and their sections.
