@@ -198,7 +198,7 @@ await admin.orders.refunds.create('or_xxx', { payment_id: 'py_xxx', amount: '25.
 ```ts
 // app/api/webhooks/spree/route.ts (Node runtime)
 import { constructWebhookEvent, WebhookVerificationError, type WebhookEvent } from '@spree/sdk/webhooks'
-import { webhookEventSchemas } from '@spree/sdk/zod' // optional
+import { webhookEventSchemas } from '@spree/sdk/zod' // optional: needs `zod` installed
 
 export async function POST(request: Request) {
   try {
@@ -219,7 +219,7 @@ async function syncToERP(order: WebhookEvent<'order.placed'>['data']) { /* … *
 
 `constructWebhookEvent` verifies the signature (raw body, 5-minute replay window) and returns a `WebhookEvent`, a union over every event: narrowing on `event.name` types `event.data`. `WebhookEventMap` (name → payload type) and `WebhookEventName` are exported; extend `WebhookEventMap` by declaration merging for custom events. `WebhookEvent<Order>` is deprecated — pass event names. `verifyWebhookSignature` remains for a boolean check.
 
-Subscribe to `order.placed`. `order.completed` is still sent as a deprecated alias (its metadata carries `deprecated_alias_of`) until Spree 6.5. The SDK uses `node:crypto`; on Edge runtimes, implement HMAC-SHA256 over `` `${timestamp}.${rawBody}` `` with Web Crypto (see `spree-events-webhooks`). Failed deliveries are retried with backoff (up to 5 attempts, same `event.id`), so make handlers idempotent on `event.id`. Every payload with a typed example: `node_modules/@spree/docs/dist/api-reference/webhooks/`.
+Subscribe to `order.placed`. `order.completed` is still sent as a deprecated alias (its metadata carries `deprecated_alias_of`) until Spree 6.5. The SDK uses `node:crypto`; on Edge runtimes, implement HMAC-SHA256 over `` `${timestamp}.${rawBody}` `` with Web Crypto (see `spree-events-webhooks`). Failed deliveries are retried with backoff (up to 5 attempts, same `event.id`), so make handlers idempotent on `event.id`. Every payload with a typed example: `node_modules/@spree/docs/dist/api-reference/webhooks/` (`api-reference/webhooks-events.md` in `@spree/docs` 6.1.0 and older).
 
 ## Extending the SDK for custom endpoints
 

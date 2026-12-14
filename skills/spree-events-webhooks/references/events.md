@@ -1,6 +1,6 @@
 # Spree 6 event catalogue
 
-Every event below reaches both subscribers and webhook endpoints. Payloads are the API v3 serializer output for the record (prefixed IDs, money as strings, ISO 8601 timestamps); associations the API only returns via `expand` are not included. Payload types: `WebhookEventMap` in `@spree/sdk/webhooks`. Canonical, with a JSON and a typed SDK example per payload: `node_modules/@spree/docs/dist/api-reference/webhooks/` (`overview.md` plus one page per area).
+Every event below reaches both subscribers and webhook endpoints. Payloads are the API v3 serializer output for the record (prefixed IDs, money as strings, ISO 8601 timestamps); associations the API only returns via `expand` are not included. Payload types: `WebhookEventMap` in `@spree/sdk/webhooks`. Canonical, with a JSON and a typed SDK example per payload: `node_modules/@spree/docs/dist/api-reference/webhooks/` (`overview.md` plus one page per area); `@spree/docs` 6.1.0 and older ship it as `api-reference/webhooks-events.md`. `webhook.test` (the synthetic `send_test` event) has no entry in `WebhookEventMap`, so it doesn't type-check as an event name.
 
 `*.created / .updated / .deleted` = lifecycle events from `publishes_lifecycle_events` (fire after commit; `.deleted` payload captured before destroy; a bare `touch` emits nothing).
 

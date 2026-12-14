@@ -261,7 +261,7 @@ Use the SDK in receivers. `constructWebhookEvent` checks the HMAC-SHA256 signatu
 ```ts
 // app/api/webhooks/spree/route.ts (Node runtime)
 import { constructWebhookEvent, WebhookVerificationError } from '@spree/sdk/webhooks'
-import { webhookEventSchemas } from '@spree/sdk/zod' // optional runtime validation of `data`
+import { webhookEventSchemas } from '@spree/sdk/zod' // optional: needs `zod` installed (optional peer dependency)
 
 export async function POST(request: Request) {
   let event
@@ -274,6 +274,9 @@ export async function POST(request: Request) {
     throw error
   }
 
+  // Deliveries are at-least-once: skip an event id you've already handled.
+  if (!(await processedEvents.claim(event.id))) return Response.json({ received: true })
+
   switch (event.name) {
     case 'order.placed':
       await syncToERP(event.data) // Order
@@ -282,7 +285,10 @@ export async function POST(request: Request) {
       await notify(event.data.tracking_url) // Fulfillment
       break
     case 'customer.password_reset_requested':
-      await sendResetEmail(event.data.email, event.data.reset_token) // PasswordResetRequestedEvent
+      // A manual redelivery carries '[REDACTED]' instead of the token: the customer must request a new reset.
+      if (event.data.reset_token !== '[REDACTED]') {
+        await sendResetEmail(event.data.email, event.data.reset_token) // PasswordResetRequestedEvent
+      }
       break
   }
   return Response.json({ received: true })
@@ -290,9 +296,15 @@ export async function POST(request: Request) {
 ```
 
 - `WebhookEvent` is a union over every event; checking `event.name` narrows `event.data` to the Store API type (`Order`, `Product`, `Customer`, …). `WebhookEvent<'order.placed' | 'order.paid'>` types a handler for some events; `WebhookEventName` is the string union of names; `WebhookEventMap` maps name → payload type. `WebhookEvent<Order>` (a data type, not names) is **deprecated**.
-- Events your code publishes (`publish_event('brand.synced', …)` below) get types by declaration merging:
+- `processedEvents.claim(id)` stands for an insert-if-absent on a unique key (returns `false` when the id exists). Every retry and manual redelivery carries the same `event.id`.
+- Without Zod installed, drop the `@spree/sdk/zod` import and the `schemas` option; verification and types work without it.
+- `webhook.test` (sent by `send_test`) is not in `WebhookEventMap`, so `event.name === 'webhook.test'` doesn't type-check. Answer it before narrowing, e.g. `if ((event.name as string) === 'webhook.test') return Response.json({ ok: true })`.
+- Events your code publishes (`publish_event('brand.synced', …)` below) get types by declaration merging. In a standalone `.d.ts`, keep the import at the top: without it the file is a script and `declare module` replaces the SDK's types instead of extending them.
 
   ```ts
+  // types/spree-webhooks.d.ts
+  import '@spree/sdk/webhooks'
+
   declare module '@spree/sdk/webhooks' {
     interface WebhookEventMap { 'brand.synced': { id: string } }
   }
@@ -381,6 +393,7 @@ end
 
 - Events: `node_modules/@spree/docs/dist/developer/core-concepts/events.md`
 - Webhooks overview: `node_modules/@spree/docs/dist/developer/core-concepts/webhooks.md`
+- `@spree/docs` 6.1.0 and older ship the webhook reference as one file, `api-reference/webhooks-events.md`; newer releases split it into the `api-reference/webhooks/` pages below. Use whichever exists in `node_modules`, or the online docs.
 - Receiving webhooks (API reference): `node_modules/@spree/docs/dist/api-reference/webhooks/` — `endpoints.md`, `verify-signatures.md` (TypeScript, Next.js, Express, Hono, Python, PHP, Go), `typescript.md` (typed events, Zod, custom events), `handling-events.md` (duplicates, ordering, reconciliation), `deliveries.md` (retries, log, testing)
 - Every event + payload, each with a typed SDK example: `node_modules/@spree/docs/dist/api-reference/webhooks/overview.md` and the area pages `orders.md`, `payments.md`, `fulfillment-returns.md`, `catalog.md`, `inventory.md`, `customers.md`, `store.md` (https://spreecommerce.org/docs/api-reference/webhooks/overview)
 - Source: `Spree::Subscriber`, `Spree::Publishable`, `Spree::Events`, `Spree::WebhookEndpoint`, `Spree::WebhookDelivery`, `Spree::Webhooks::DeliverWebhook`, `Spree::WebhookEventSubscriber`
