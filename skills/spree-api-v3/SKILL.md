@@ -256,5 +256,5 @@ How to write the specs is in `spree-resource` § Documenting endpoints.
   - **Admin and Seller:** the `spree-docs` MCP server mounts `/openapi/api-reference/{admin,seller}.yaml`. GitHub has `docs/api-reference/{admin,seller}.yaml` at your Spree tag.
 - Store API guides: `node_modules/@spree/docs/dist/api-reference/store-api/` (authentication, localization, idempotency, rate limiting, querying, relations)
 - Admin API guides: `node_modules/@spree/docs/dist/api-reference/admin-api/` (authentication, errors, querying)
-- Webhook events: `node_modules/@spree/docs/dist/api-reference/webhooks-events.md`
+- Webhooks: `node_modules/@spree/docs/dist/api-reference/webhooks/` (receiving, signatures, TypeScript types, every event payload); `api-reference/webhooks-events.md` in `@spree/docs` 6.1.0 and older
 - Related skills: `spree-auth-permissions`, `spree-typescript-sdk`, `spree-cli`, `spree-resource` (add + document endpoints), `spree-mcp` (AI agents), `spree-checkout`, `spree-marketplace` (Seller API), `spree-events-webhooks`.

@@ -197,27 +197,29 @@ await admin.orders.refunds.create('or_xxx', { payment_id: 'py_xxx', amount: '25.
 
 ```ts
 // app/api/webhooks/spree/route.ts (Node runtime)
-import { verifyWebhookSignature, type WebhookEvent } from '@spree/sdk/webhooks'
-import type { Order } from '@spree/sdk'
+import { constructWebhookEvent, WebhookVerificationError, type WebhookEvent } from '@spree/sdk/webhooks'
+import { webhookEventSchemas } from '@spree/sdk/zod' // optional: needs `zod` installed
 
 export async function POST(request: Request) {
-  const rawBody = await request.text()                       // raw bytes, before JSON.parse
-  const ok = verifyWebhookSignature(
-    rawBody,
-    request.headers.get('x-spree-webhook-signature') ?? '',
-    request.headers.get('x-spree-webhook-timestamp') ?? '',
-    process.env.SPREE_WEBHOOK_SECRET!,
-    300,                                                      // replay tolerance (seconds)
-  )
-  if (!ok) return new Response('Unauthorized', { status: 401 })
-
-  const event = JSON.parse(rawBody) as WebhookEvent<Order>
-  if (event.name === 'order.placed') await syncToERP(event.data)
-  return Response.json({ ok: true })
+  try {
+    const event = constructWebhookEvent(await request.text(), request.headers, process.env.SPREE_WEBHOOK_SECRET!, {
+      schemas: webhookEventSchemas,
+    })
+    if (event.name === 'order.placed') await syncToERP(event.data) // event.data is Order
+    return Response.json({ received: true })
+  } catch (error) {
+    if (error instanceof WebhookVerificationError) return new Response('Unauthorized', { status: 401 })
+    throw error
+  }
 }
+
+// A handler typed for some events only
+async function syncToERP(order: WebhookEvent<'order.placed'>['data']) { /* … */ }
 ```
 
-Subscribe to `order.placed`. `order.completed` is still sent as a deprecated alias (its metadata carries `deprecated_alias_of`) until Spree 6.5. The verifier uses `node:crypto`; on Edge runtimes, implement HMAC-SHA256 over `` `${timestamp}.${rawBody}` `` with Web Crypto (see `spree-events-webhooks`). Failed deliveries are retried with backoff (up to 5 attempts, same `event.id`), so make handlers idempotent on `event.id`.
+`constructWebhookEvent` verifies the signature (raw body, 5-minute replay window) and returns a `WebhookEvent`, a union over every event: narrowing on `event.name` types `event.data`. `WebhookEventMap` (name → payload type) and `WebhookEventName` are exported; extend `WebhookEventMap` by declaration merging for custom events. `WebhookEvent<Order>` is deprecated — pass event names. `verifyWebhookSignature` remains for a boolean check.
+
+Subscribe to `order.placed`. `order.completed` is still sent as a deprecated alias (its metadata carries `deprecated_alias_of`) until Spree 6.5. The SDK uses `node:crypto`; on Edge runtimes, implement HMAC-SHA256 over `` `${timestamp}.${rawBody}` `` with Web Crypto (see `spree-events-webhooks`). Failed deliveries are retried with backoff (up to 5 attempts, same `event.id`), so make handlers idempotent on `event.id`. Every payload with a typed example: `node_modules/@spree/docs/dist/api-reference/webhooks/` (`api-reference/webhooks-events.md` in `@spree/docs` 6.1.0 and older).
 
 ## Extending the SDK for custom endpoints
 
