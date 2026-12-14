@@ -159,8 +159,8 @@ curl -X POST "$API/api/v3/platform/stores" \
 
 ## Where to read further
 
-- `node_modules/@spree/docs/dist/developer/how-to/build-a-saas-platform.md`: the end-to-end guide
+- `node_modules/@spree/docs/dist/developer/how-to/build-a-multi-tenant-saas-platform.md`: the end-to-end guide
 - `node_modules/@spree/docs/dist/api-reference/platform-api/introduction.md`: the Platform API
-- https://spreecommerce.org/docs/developer/how-to/build-a-saas-platform
+- https://spreecommerce.org/docs/developer/how-to/build-a-multi-tenant-saas-platform
 - https://spreecommerce.org/enterprise/ (licence)
 - Related skills: `spree-data-model` (stores, channels), `spree-marketplace`, `spree-dashboard-plugins`, `spree-events-webhooks`, `spree-deployment`, `spree-security`
