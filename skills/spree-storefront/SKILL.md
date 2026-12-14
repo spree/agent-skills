@@ -128,9 +128,9 @@ export const POST = handler
 - Marketplace (split) checkouts: child orders publish `order.placed` with `notify_customer: false`; the purchase's confirmation belongs to `order_group.completed` — add a handler for it if you send order emails (see `spree-marketplace`).
 - A "return refunded" email belongs on **`return.refund_completed`** from Spree 6.1, not `return.refunded`: with a provider that confirms refunds later, such as Adyen, the money has not gone back yet when `return.refunded` is sent, and the refund can still fail. Spree 6.0 does not send `return.refund_completed`: keep the handler on `return.refunded` there, and move it when the server is on 6.1.
 - When the storefront owns customer emails, turn off Spree's own with the store preference `send_consumer_transactional_emails` (false) so customers don't get two. That switch (and `notify_customer: false` on an order) only silences **customer** emails — the store's new-order notification to `new_order_notifications_email` still goes out whenever that address is set.
-- Create the endpoint in the dashboard under **Settings → Developer → Webhooks**, subscribe to the events, and copy its secret into `SPREE_WEBHOOK_SECRET`. For local testing expose the storefront (`cloudflared tunnel --url http://localhost:3001`).
+- Create the endpoint in the dashboard under **Settings → Webhooks**, subscribe to the events, and copy its secret into `SPREE_WEBHOOK_SECRET`. For local testing expose the storefront (`cloudflared tunnel --url http://localhost:3001`).
 - Failed deliveries are retried with backoff (5 attempts over about six minutes, same event `id`), and an endpoint is disabled after 15 consecutive failed deliveries — return 2xx quickly, dedupe on `event.id`, and do slow work in `waitUntil`/a queue. Unhandled events return 200 `{ handled: false }`.
-- Outside the official storefront, use `verifyWebhookSignature(body, signature, timestamp, secret)` and `type WebhookEvent<T>` from `@spree/sdk/webhooks`. Full event list: `spree-events-webhooks`.
+- Outside the official storefront, use `constructWebhookEvent(rawBody, request.headers, secret)` from `@spree/sdk/webhooks`: it verifies the signature and returns a typed event, so `event.name === 'order.placed'` narrows `event.data` to `Order`. Full event list and payload types: `spree-events-webhooks`.
 
 ## Testing
 
