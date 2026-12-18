@@ -145,7 +145,7 @@ When the task domain matches one of these, read the corresponding `skills/<name>
 | New model + API endpoint (`spree:api_resource` generator); OpenAPI for custom endpoints (rswag, `spree task openapi:generate`) | `spree-resource` |
 | Adding associations, validations, scopes or methods to core models (`Spree.model_extensions`) | `spree-model-extensions` |
 | Changing what an existing method or API controller hook does (`prepend`) — last resort | `spree-decorators` |
-| Swapping core workflows/services/serializers via `Spree.dependencies` | `spree-dependencies` |
+| Swapping core workflows/services/serializers via `Spree.dependencies` — last resort | `spree-dependencies` |
 | Installing extensions or writing your own gem | `spree-extensions` |
 | Plugging in tax, delivery rate, payment, search, payout, auth providers | `spree-providers` |
 | REST API v3 — surfaces, auth, envelopes, prefixed IDs, scopes | `spree-api-v3` |

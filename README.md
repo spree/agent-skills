@@ -54,7 +54,7 @@ Targets **Spree 6.x**. Working on Spree 5.x? Install the [`v0.3.0`](https://gith
 | `spree-resource` | Adding a new model + API endpoint via the `spree:api_resource` generator, or a model-only resource via `spree:model`; documenting custom endpoints in OpenAPI (rswag, `spree task openapi:generate`). |
 | `spree-model-extensions` | Adding associations, validations, scopes and methods to core models with `Spree.model_extensions`; exposing them in the API. |
 | `spree-decorators` | Changing what an existing Spree method or API controller hook does (`Module#prepend`) — the last resort. |
-| `spree-dependencies` | Swapping core workflows, services and serializers via `Spree.dependencies`. |
+| `spree-dependencies` | Swapping core workflows, services and serializers via `Spree.dependencies` — a last resort, like decorators. |
 | `spree-extensions` | Installing official gems or building your own extension (engine + dashboard plugin). |
 | `spree-providers` | Plugging in tax, delivery rate, fulfillment, payment, search, payout, digital asset and auth providers. |
 | `spree-api-v3` | REST API v3 — Store, Admin and Seller surfaces, auth, scopes, prefixed IDs, envelopes, errors. |

@@ -31,7 +31,7 @@ Spree 6 is built to be extended without forking. The hard part is picking the pa
 | Gate a new resource behind staff roles / API key scopes | **`Spree.permissions.register_scope(:brands, group: :catalog, resources: -> { [Spree::Brand] })`** → `read_brands` / `write_brands` | `spree-auth-permissions` |
 | Add a whole new model + Admin/Store endpoint | **`spree generate api_resource Brand …`** | `spree-resource` |
 | Add a status to a core model | **`Spree::Return.add_status('on_hold', after: 'approved')`** + your own workflow to move records there | `spree-workflows` |
-| Change what a core flow fundamentally does | **Dependency swap** — `Spree::Dependencies.cart_add_item_workflow = 'MyApp::Carts::AddItem'` | `spree-dependencies` |
+| Change what a core flow fundamentally does, when no hook can | **Dependency swap** — `Spree.cart_add_item_workflow = 'MyApp::Carts::AddItem'` — last resort | `spree-dependencies` |
 | Add an association, validation, scope or method to a core model | **Model extension** — `Spree.model_extensions.add('Spree::Product', 'MyApp::ProductBrand')` | `spree-model-extensions` |
 | Change what an existing core method does | **Decorator** (`spree generate model_decorator Spree::Product`) — last resort | `spree-decorators` |
 | Add admin screens, fields, columns, nav items | **Dashboard plugin** in `apps/dashboard/src/plugins.ts` (`defineDashboardPlugin`) | `spree-dashboard`, `spree-dashboard-plugins` |
@@ -41,7 +41,7 @@ Spree 6 is built to be extended without forking. The hard part is picking the pa
 
 1. **Must you block or change the outcome?** → workflow hook. Only `validate` (and `before_cancel`) hooks can stop a flow, and they run before money moves.
 2. **Do you just need to know it happened?** → event subscriber (in-app) or webhook (external). Decoupled, async by default, survives upgrades untouched.
-3. **Must the flow do something fundamentally different?** → dependency swap — and accept that you now own that class across upgrades.
+3. **Must the flow do something fundamentally different, and no hook can change it?** → dependency swap, as a last resort like a decorator — you now own that class across upgrades.
 
 ## Worked examples
 
