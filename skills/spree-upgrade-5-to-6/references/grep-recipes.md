@@ -130,9 +130,9 @@ The deprecated order names in this table (not the removed adjustment API), plus 
 
 | Pattern | Status | Replacement |
 |---|---|---|
-| `PermissionSets`, `permissions.assign`, `DefaultCustomer` | Removed | Role rows: `Spree::Role#permissions` = `%w[read_orders write_orders …]`; extensions: `Spree.permissions.register_scope(...)`; record-level rules the catalog can't express → subclass `Spree::Ability` and set `Spree::Dependencies.ability_class` (API v3 staff/seller abilities use it; secret keys don't) |
+| `PermissionSets`, `permissions.assign`, `DefaultCustomer` | Removed | Role rows: `Spree::Role#permissions` = `%w[read_orders write_orders …]`; extensions: `Spree.permissions.register_scope(...)`; record-state rules → model or workflow `validate` hook; row-level limits → the controller's scoped query |
 | `ApiKey::SCOPES` | Removed | `Spree::ApiKey.known_scopes` |
-| storefront `can`/`cannot` rules (CanCanCan) | Not consulted by the Store API | `Spree::Storefront::AccessPolicy` subclass (`Spree::Dependencies.storefront_access_policy_class`) or a workflow `validate` hook |
+| storefront `can`/`cannot` rules (CanCanCan) | Not consulted by the Store API | Read limits: a controller `scope` override. Write vetoes: a workflow `validate` hook |
 | `PermittedAttributes`, `permitted_[a-z_]+_attributes`, `StrongParameters` | Removed | `Spree::Product.additional_permitted_attributes += [:brand_id]` (never `<<` — `FrozenError`); custom v3 controllers define `resource_permitted_attributes` |
 | API v2 (`/api/v2/`, `Spree::Api::V2`, JSON:API clients) | Removed | API v3 (`/api/v3/store`, `/api/v3/admin`) + `@spree/sdk` / `@spree/admin-sdk` |
 | `Spree::Admin::`, `spree_admin`, `app/views/spree/admin`, admin decorators/partials | Removed | React dashboard plugins in `apps/dashboard` (see **spree-dashboard-plugins**) |

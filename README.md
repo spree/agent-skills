@@ -42,18 +42,19 @@ npx skills update
 
 ## What ships
 
-### 39 skills
+### 40 skills
 
 Targets **Spree 6.x**. Working on Spree 5.x? Install the [`v0.3.0`](https://github.com/spree/agent-skills/tree/v0.3.0) release instead.
 
 | Skill | When it activates |
 |---|---|
 | `spree-project` | General Spree project context — layout (`server/`, `apps/dashboard`), conventions, CLI vs classic Rails flavor. |
-| `spree-customization` | Decision tree for "where does my customization belong" — hook vs subscriber vs provider vs decorator. Use FIRST when the pattern isn't obvious. |
+| `spree-customization` | Decision tree for "where does my customization belong" — hook vs subscriber vs provider vs model extension vs decorator. Use FIRST when the pattern isn't obvious. |
 | `spree-workflows` | `Spree::Workflow` and `Spree.hooks` — validate, lifecycle and context hooks; `has_status`. |
 | `spree-resource` | Adding a new model + API endpoint via the `spree:api_resource` generator, or a model-only resource via `spree:model`; documenting custom endpoints in OpenAPI (rswag, `spree task openapi:generate`). |
-| `spree-decorators` | Extending existing Spree classes via decorators (`Module#prepend`) — the last resort. |
-| `spree-dependencies` | Swapping core workflows, services and serializers via `Spree.dependencies`. |
+| `spree-model-extensions` | Adding associations, validations, scopes and methods to core models with `Spree.model_extensions`; exposing them in the API. |
+| `spree-decorators` | Changing what an existing Spree method or API controller hook does (`Module#prepend`) — the last resort. |
+| `spree-dependencies` | Swapping core workflows, services and serializers via `Spree.dependencies` — a last resort, like decorators. |
 | `spree-extensions` | Installing official gems or building your own extension (engine + dashboard plugin). |
 | `spree-providers` | Plugging in tax, delivery rate, fulfillment, payment, search, payout, digital asset and auth providers. |
 | `spree-api-v3` | REST API v3 — Store, Admin and Seller surfaces, auth, scopes, prefixed IDs, envelopes, errors. |

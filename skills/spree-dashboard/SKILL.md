@@ -275,7 +275,7 @@ defineDashboardPlugin({
 })
 ```
 
-`LeadTimeCard` uses `useHostForm<{ lead_time_days: number | null }>()` and `form.register('lead_time_days', { setValueAs: (v) => (v === '' || v == null ? null : Number(v)) })`. The form `name`, serializer attribute and permitted attribute must be the same string. Verify the backend first: `spree api patch products/prod_… --data '{"lead_time_days":14}'` and `spree api get "products?q[lead_time_days_gt]=7&sort=-lead_time_days"`. Custom Admin controllers use `resource_permitted_attributes` instead (see `spree-resource`, `spree-decorators`).
+`LeadTimeCard` uses `useHostForm<{ lead_time_days: number | null }>()` and `form.register('lead_time_days', { setValueAs: (v) => (v === '' || v == null ? null : Number(v)) })`. The form `name`, serializer attribute and permitted attribute must be the same string. Verify the backend first: `spree api patch products/prod_… --data '{"lead_time_days":14}'` and `spree api get "products?q[lead_time_days_gt]=7&sort=-lead_time_days"`. Custom Admin controllers use `resource_permitted_attributes` instead (see `spree-resource`, `spree-model-extensions`).
 
 ## Theming
 

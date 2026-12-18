@@ -1,13 +1,13 @@
 ---
 name: spree-dependencies
-description: Use when the user wants to replace a whole Spree 6 service, workflow or API serializer with their own class — swap the add-to-cart workflow, checkout completion, cart totals recalculation, order status writer, storefront access policy, or an API v3 serializer. Common phrasings include "Spree.dependencies", "Spree::Dependencies", "swap a service", "replace Spree::Carts::AddItem", "cart_add_item_workflow", "carts_complete_workflow", "cart_recalculate_totals_workflow", "storefront_access_policy_class", "override an API serializer", "Spree.api.product_serializer", "dependency injection in Spree", "spree:dependencies:list", "spree:dependencies:overrides", "my cart_add_item_service override stopped working", "what can I swap". Covers when a swap is justified (usually a workflow hook is better), subclassing a shipped workflow, service vs workflow seams, legacy *_service keys that are stashed not applied, API serializer seams, per-controller overrides, and the introspection rake tasks.
+description: Use when the user wants to replace a whole Spree 6 service, workflow or API serializer with their own class — a last resort, like a decorator, so this skill first routes the need to hooks, subscribers, providers, extension fields or model extensions — swap the add-to-cart workflow, checkout completion, cart totals recalculation, order status writer, or an API v3 serializer. Common phrasings include "Spree.dependencies", "Spree::Dependencies", "swap a service", "replace Spree::Carts::AddItem", "cart_add_item_workflow", "carts_complete_workflow", "cart_recalculate_totals_workflow", "override an API serializer", "Spree.api.product_serializer", "dependency injection in Spree", "spree:dependencies:list", "spree:dependencies:overrides", "my cart_add_item_service override stopped working", "what can I swap". Covers when a swap is justified (usually a workflow hook is better), subclassing a shipped workflow, service vs workflow seams, legacy *_service keys that are stashed not applied, API serializer seams, per-controller overrides, and the introspection rake tasks.
 ---
 
 # Spree Dependencies (swapping whole classes)
 
 > Commands use the Spree CLI (`spree …`). On a classic Rails app without the CLI, run `bin/rails …` / `bundle exec rake …` from the app root. Paths assume the Rails app lives in `server/`.
 
-`Spree.dependencies` lets you replace a core class — a service, a workflow, a policy, a serializer — with your own. Spree's code calls `Spree.cart_add_item_workflow.call(...)`, never `Spree::Carts::AddItem.call(...)`, so your replacement runs everywhere: Store API, Admin API, dashboard, jobs, imports.
+`Spree.dependencies` lets you replace a core class — a service, a workflow, a serializer — with your own. **Treat it as a last resort, like a decorator** (`spree-decorators`): it ties the app to Spree's internals. Spree's code calls `Spree.cart_add_item_workflow.call(...)`, never `Spree::Carts::AddItem.call(...)`, so your replacement runs everywhere: Store API, Admin API, dashboard, jobs, imports.
 
 ## First: do you actually need to replace the class?
 
@@ -20,9 +20,11 @@ Replacing a class means **you own a copy** that must be re-synced with every Spr
 | Write rows alongside the change, atomically | Lifecycle hook (`carts.add_item.after_item_added`, `carts.complete.after_finalize`) |
 | Sync to ERP / send email / reindex | Event subscriber (`spree-events-webhooks`) |
 | Add a checkout requirement | `Spree::Checkout::Registry.add_requirement` (`spree-checkout`) |
-| Add a field to an API response | Subclass the serializer (below) — a small, legitimate swap |
+| Add a field to an API response | Extension field — `Spree.api.extension_fields.attribute(...)` (`spree-model-extensions`) |
+| Add a method, association or validation to a model | Model extension (`spree-model-extensions`) |
+| Calculate tax, delivery rates or search differently | A provider (`spree-providers`) |
 
-See the `spree-workflows` skill for the hook catalog. Swap a class only when you are genuinely replacing *how* something is computed (a different merge strategy, a custom buy-box ranking, a B2B access policy, a commission model).
+See the `spree-workflows` skill for the hook catalog. Swap a class only when you are genuinely replacing *how* something is computed and no hook can change it (a different merge strategy, a custom buy-box ranking, a commission model).
 
 ## The seams
 
@@ -52,7 +54,6 @@ Frequently swapped:
 | `fulfillment_create_workflow` / `fulfillment_update_workflow` | `Spree::Fulfillments::Create` / `::Update` | |
 | `payment_process_workflow`, `payment_capture_workflow`, `payment_void_workflow`, `refund_create_workflow` | `Spree::Payments::*`, `Spree::Refunds::Create` | |
 | `return_create_workflow` … `claim_*_workflow` | `Spree::Returns::*`, `Exchanges::*`, `Claims::*` | |
-| `storefront_access_policy_class` | `Spree::Storefront::AccessPolicy` | Store API record visibility (ownership + guest tokens); the B2B seam |
 | `products_for_context_service` | `Spree::Products::ForContext` | catalog narrowing for a buyer. From 6.1 a replacement must accept `market:` |
 | `category_create_workflow` / `collection_create_workflow` (6.1) | `Spree::Categories::Create` / `Spree::Collections::Create` | `perform(store:, attributes: {})`. Publish the new record on every active channel, unless `attributes` carry their own `publications` (a replacement must keep that). Call them instead of `create!` |
 | `order_change_confirm_workflow`, `order_change_preview_service` (6.1) | `Spree::OrderChanges::Confirm`, `Spree::OrderChanges::Preview` | edits of a placed order — prefer the `order_changes.*` hooks |
@@ -62,7 +63,7 @@ Frequently swapped:
 | `reporting_adapter` | `Spree::Reporting::Adapters::Live` | |
 | `search_product_presenter` | `nil` (set by a search gem) | |
 
-`ability_class` (`Spree::Ability`) builds every staff CanCanCan ability — Admin API JWT staff, the Seller API, imports/exports. Subclass `Spree::Ability`, keep `initialize(user, options = {})` (`options[:store]`, `options[:resource]`), call `super`, then add rules. It works behind the permission-key gate, and secret API keys (`Spree::ApiKeyAbility`) never consult it. See `spree-auth-permissions`.
+Permissions aren't a dependency to swap: extend them by registering permission scopes for your own resources (`spree-auth-permissions`).
 
 ## Replacing a workflow
 
@@ -86,8 +87,12 @@ module MyStore
 
       private
 
+      # The item is already saved, so a failure here must not reach the caller:
+      # a retry would add the item a second time.
       def notify_recommendations
         MyStore::Recommendations.item_added(cart_id: cart.prefixed_id, sku: line_item.sku)
+      rescue StandardError => e
+        Rails.error.report(e, context: { workflow: 'carts.add_item' })
       end
     end
   end
@@ -96,7 +101,7 @@ end
 
 ```ruby
 # server/config/initializers/spree.rb
-Spree.cart_add_item_workflow = MyStore::Carts::AddItem
+Spree.cart_add_item_workflow = 'MyStore::Carts::AddItem'
 ```
 
 Rules for workflow replacements:
@@ -123,7 +128,7 @@ module MyStore
   end
 end
 
-Spree.carts_update_service = MyStore::CartUpdate
+Spree.carts_update_service = 'MyStore::CartUpdate'
 ```
 
 Inherit from the default so you keep `Spree::ServiceModule::Base` wiring (class-level `.call`, `success`/`failure`). Always return a `Result`.
@@ -206,7 +211,7 @@ Spree::Carts::AddItem.call(...)   # ❌ bypasses any override
 
 Extensions especially must go through the accessor so they compose with the host app's overrides.
 
-Syntax: `Spree.<key> = MyClass` (recommended — fails immediately on a typo'd constant), `Spree.dependencies { |d| d.<key> = MyClass }` for several, or the legacy `Spree::Dependencies.<key> = 'MyClass'` (string; resolved lazily, still supported).
+Syntax: `Spree.<key> = 'MyApp::Carts::AddItem'`, or `Spree.dependencies { |d| d.<key> = 'MyApp::…' }` for several. Name your class as a **string** in an initializer: app classes can't autoload while initializers run, so a bare constant fails the boot with `NameError`. Spree constantizes it on first use; `spree task dependencies:validate` catches typos.
 
 ## Inspecting overrides
 

@@ -158,6 +158,7 @@ Registrations go in the extension's `config/initializers/spree.rb`; model-touchi
 | `Spree.payment_methods <<`, `Spree.fulfillment_providers <<`, `Spree.integrations <<`, `Spree.stock_splitters <<`, `Spree.tracking_carriers[...] =`, `Spree.adjusters <<`, `Spree.promotions.actions <<`, `Spree.*_authentication_strategies.add` | `Rails.application.config.after_initialize do … end` — core *assigns* these in its own `after_initialize`, which runs first |
 | `Spree.subscribers`, `Spree.delivery_rate_providers`, `tax_providers`, `payout_providers`, `digital_asset_providers`, `pricing_providers`, `inventory_providers`, `order_routing.rules/strategies`, `promotions.rules`, `Spree.reporting` | Seeded before app initializers and core *concatenates* — any point works; `after_initialize` is the safe uniform choice (and avoids autoloading classes mid-boot) |
 | `Spree.hooks.register(...)`, `Spree.permissions.register_scope(...)`, `Spree.search_provider =` | Top level of the initializer (string/registry-based, reload-safe) |
+| `Spree.model_extensions.add('Spree::Product', 'SpreeReviews::ProductReviews')` | `Rails.application.config.after_initialize` — registered by name, re-included on every dev reload |
 | `Spree::Product.additional_permitted_attributes += [...]`, decorator loading, anything touching model classes | Engine `config.to_prepare` (re-runs on dev reload) |
 
 ```ruby
@@ -168,6 +169,7 @@ Spree.hooks.register('products.activate.validate', 'SpreeReviews::RequireDescrip
 Rails.application.config.after_initialize do
   Spree.subscribers << SpreeReviews::ReviewRequestSubscriber   # `bin/rails g spree:subscriber` adds these; pass the class — a String crashed production boot through 6.0.0.beta4
   Spree.integrations << 'SpreeReviews::Integration'            # if the gem needs per-store credentials
+  Spree.model_extensions.add('Spree::Product', 'SpreeReviews::ProductReviews')  # has_many :reviews, as a concern
 end
 ```
 
@@ -198,7 +200,7 @@ What each registration buys you:
 - **Providers** plug into tax, delivery rates, fulfillment, payments, search, payouts, digital assets, auth. See `spree-providers` for every base class and registry.
 - **`Spree.dependencies`** swaps a core service/workflow (`*_workflow` keys). See `spree-dependencies`. Prefer hooks — a swapped workflow must be kept in sync with core.
 
-Reach for **decorators last** (e.g. adding `has_many :reviews` to `Spree::Product`) — see `spree-decorators`.
+Add to core models (e.g. `has_many :reviews` on `Spree::Product`) with a **model extension**, a concern the gem registers by name — see `spree-model-extensions`. A clash with another gem fails at boot instead of silently overwriting. Reach for **decorators last**, only to change what an existing method does — see `spree-decorators`.
 
 ### Dashboard plugin half
 
@@ -226,7 +228,7 @@ Uses RSpec + Factory Bot via `spree_dev_tools`. Put your factories in `lib/spree
 - **Migrations don't auto-apply.** After bumping an extension, re-run its install generator (or `spree exec bin/rails railties:install:migrations`) then `spree migrate`. `spree migrate` alone only installs core migrations.
 - **Don't rename copied migrations** — the `.<engine_name>.rb` suffix is how Rails skips already-copied ones and how Spree's boot check spots missing ones.
 - **Credentials belong in a `Spree::Integration`** (per store, `:password` preferences are masked), not ENV — a multi-store app pays/ships from different accounts.
-- **Two decorators on the same method** — last loaded wins. Prefer hooks/events so extensions compose.
+- **Two decorators on the same method** — last loaded wins. Prefer hooks, events and model extensions so extensions compose.
 - **Subscriber code hot-reloads**; changing a *registration* (the initializer) needs a restart.
 
 ## Where to read further

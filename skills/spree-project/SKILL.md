@@ -100,8 +100,9 @@ Walk this list top-down — higher options are cheaper and survive upgrades bett
 6. **Providers** — tax, delivery rates, fulfillment, search, pricing, inventory, payouts, digital assets, auth (`spree-providers`).
 7. **Ransack allowlists** — `Spree.ransack.add_attribute(Spree::Product, :erp_id)`.
 8. **Webhooks** — notify external systems without Ruby.
-9. **Dependencies** — replace a whole workflow/service: `Spree::Dependencies.cart_add_item_workflow = 'MyApp::Carts::AddItem'` (`spree-dependencies`).
-10. **Decorators** — last resort, for structural additions (associations, scopes) (`spree-decorators`).
+9. **Model extensions** — add associations, validations, scopes and methods to core models: `Spree.model_extensions.add('Spree::Product', 'MyApp::ProductBrand')` (`spree-model-extensions`).
+10. **Dependencies** — last resort, to replace a whole workflow/service/serializer: `Spree.cart_add_item_workflow = 'MyApp::Carts::AddItem'` (`spree-dependencies`).
+11. **Decorators** — last resort, only to change what an existing method does (`spree-decorators`).
 
 Admin UI changes happen in the React dashboard via plugins (`spree-dashboard`, `spree-dashboard-plugins`), not in Rails views.
 
@@ -139,7 +140,7 @@ node_modules/@spree/docs/dist/
 ├── developer/
 │   ├── getting-started/  create-spree-app/  cli/
 │   ├── core-concepts/    # products, carts, orders, payments, fulfillments, markets, …
-│   ├── customization/    # quickstart, configuration, workflows, dependencies, decorators, permissions, validations
+│   ├── customization/    # overview, configuration, subscribers, workflows, models, dependencies, decorators, permissions, validations
 │   ├── providers/        # ERP, PIM, DAM, fulfillment, payouts, SSO, observability
 │   ├── how-to/           # custom payment method, delivery rate provider, search provider, B2B, marketplace, SaaS…
 │   ├── dashboard/        # React admin: customization, plugins, recipes

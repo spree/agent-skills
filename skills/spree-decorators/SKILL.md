@@ -1,13 +1,13 @@
 ---
 name: spree-decorators
-description: Use when the user wants to extend an existing Spree 6 model or API controller without forking — add an association to Spree::Product, add a validation or scope, add a method to Spree::Cart / Spree::Order, narrow what an API v3 endpoint returns, permit an extra attribute on writes. Common phrasings include "add brand to product", "decorate Spree::X", "ProductDecorator", "OrderDecorator", "Module#prepend", "spree:model_decorator", "spree:controller_decorator", "extend an existing Spree model", "add a method to Spree::Order", "override Spree behavior", "monkey patch Spree", "customize an API controller". Provides the decorator pattern, the generators, the prepended(base) idiom, API controller decorators and the gotchas — and routes behavioral changes to workflow hooks, events or dependencies instead.
+description: Use when the user needs to change what an existing Spree 6 method does, or override a hook of an API v3 controller — Module#prepend with super. Common phrasings include "override Spree behavior", "change how Spree::Product#available? works", "decorate Spree::X", "ProductDecorator", "Module#prepend", "monkey patch Spree", "spree:model_decorator", "spree:controller_decorator", "narrow what an API endpoint returns", "swap the serializer for one endpoint". The last resort — adding associations, validations, scopes or methods to a core model is spree-model-extensions, and behavior changes route to workflow hooks, events or dependencies.
 ---
 
 # Spree Decorators
 
 > Commands use the Spree CLI (`spree …`). On a classic Rails app without the CLI, use `bin/rails g …` from the app root. Paths assume the Rails app lives in `server/`.
 
-Decorators change existing Spree classes from your app with Ruby's `Module#prepend`, using a Spree filename convention and two generators. They couple you to Spree internals — use them for **structural** changes (association, validation, scope, read-only helper method, a narrowed controller scope), not for behavior.
+Decorators change existing Spree classes from your app with Ruby's `Module#prepend`, using a Spree filename convention and two generators. They couple you to Spree internals and can break on any upgrade. Only two jobs are left for them: **changing what an existing model method does** (with `super`), and **overriding a named hook of an API controller** (`scope`, `serializer_class`, …). To *add* an association, validation, scope or method to a core model, use a model extension — `spree-model-extensions`.
 
 ## Pick the right tool first
 
@@ -19,12 +19,14 @@ Decorators change existing Spree classes from your app with Ruby's `Module#prepe
 | React after a save / sync to ERP / send notification | **Event subscriber** — `spree-events-webhooks` |
 | Replace how a flow computes | `Spree.dependencies` — `spree-dependencies` |
 | Change an API response shape | Serializer subclass via `Spree.api.*_serializer` — `spree-dependencies` |
-| Accept an extra attribute on API writes | `Model.additional_permitted_attributes += [...]` (below) |
+| Add an association, validation, scope or method to a core model | **Model extension** (`Spree.model_extensions.add`) — `spree-model-extensions` |
+| Show an extra field in API responses | Extension field (`Spree.api.extension_fields`) — `spree-model-extensions` |
+| Accept an extra attribute on API writes | `Model.additional_permitted_attributes += [...]` — `spree-model-extensions` |
 | Make a field filterable via `q[...]` | `Spree.ransack.add_attribute(Spree::Product, :brand_id)` |
 | Store an extra value without a migration | Custom fields (`product.set_custom_field('ns.key', value)`) — `spree-catalog` |
 | Add a new endpoint | A new `ResourceController` subclass — `spree-resource` |
 | Admin UI changes | Dashboard plugins / slots — `spree-dashboard-plugins` |
-| Add an association, validation, scope, or helper method to a model | **Decorator** (this skill) |
+| Change what an existing model method returns | **Model decorator** (this skill) |
 | Narrow an existing endpoint's `scope`, swap its `serializer_class` | **Controller decorator** (this skill) |
 
 Never decorate business verbs (`Order#finalize!`, `Order#cancel`, `Payment#capture!`, `Fulfillment#finalize!`): they are deprecated shells that delegate to workflows, and the real flows (`Spree::Carts::Complete`, `Spree::Orders::Cancel`, `Spree::Payments::Capture`) don't call them. Status transitions have no state-machine callbacks to hook either — use the workflow's hooks.
@@ -35,11 +37,7 @@ Never decorate business verbs (`Order#finalize!`, `Order#cancel`, `Payment#captu
 # server/app/models/spree/product_decorator.rb
 module Spree
   module ProductDecorator
-    def self.prepended(base)
-      # class-level: associations, validations, scopes, class_attributes — called on base
-    end
-
-    # instance methods here; call super to reach the original
+    # override an existing method; call super to reach the original
   end
 
   Product.prepend(ProductDecorator)
@@ -61,66 +59,6 @@ spree generate controller_decorator Spree::Api::V3::Admin::ProductsController
 (`bin/rails g spree:model_decorator …` without the CLI.) The model generator runs the name through `classify`, which singularizes — for plural-named classes (`Spree::Exports::Products`) write the file by hand.
 
 ## Model decorator patterns
-
-### Add an association
-
-Migration first — Spree style is no FK constraint:
-
-```bash
-spree generate migration AddBrandIdToSpreeProducts brand_id:bigint:index
-```
-
-```ruby
-class AddBrandIdToSpreeProducts < ActiveRecord::Migration[8.1]
-  def change
-    add_column :spree_products, :brand_id, :bigint
-    add_index :spree_products, :brand_id
-  end
-end
-```
-
-```ruby
-module Spree
-  module ProductDecorator
-    def self.prepended(base)
-      base.belongs_to :brand, class_name: 'Spree::Brand', optional: true
-      base.has_many :videos, class_name: 'Spree::Video', dependent: :destroy
-      base.additional_permitted_attributes += [:brand_id]   # writable via Admin API (see below)
-    end
-  end
-
-  Product.prepend(ProductDecorator)
-end
-```
-
-`belongs_to` is **required by default** in Spree models — add `optional: true` or every existing product fails with "Brand must exist". Always pass `class_name` (string — resolved lazily, avoids load-order issues) and `dependent:` on `has_many`.
-
-### Validation, scope, class method
-
-```ruby
-module Spree
-  module ProductDecorator
-    def self.prepended(base)
-      base.validates :external_id, uniqueness: { scope: :store_id }, allow_nil: true   # plus a DB index
-      base.scope :recently_added, -> { where(created_at: 30.days.ago..) }
-      base.scope :tagged_featured, -> { where("metadata->>'featured' = ?", 'true') }  # jsonb on PostgreSQL
-      base.extend ClassMethods
-    end
-
-    module ClassMethods
-      def search_by_name(query)
-        where('LOWER(name) LIKE ?', "%#{sanitize_sql_like(query.downcase)}%")
-      end
-    end
-  end
-
-  Product.prepend(ProductDecorator)
-end
-```
-
-Models with metadata have a single `metadata` JSON column (`public_metadata` / `private_metadata` no longer exist; `private_metadata` is a deprecated Ruby alias). `metadata` is internal, never exposed on the Store API — for storefront-visible or filterable data prefer a real column or a custom field. JSON operators (`->>`) are PostgreSQL syntax; MySQL/SQLite need different SQL.
-
-Operation-level rules ("max 10 per order", "B2B customers only") are **not** model validations — they belong in a workflow `validate` hook so data migrations and staff corrections aren't blocked. Don't `clear_validators!` to relax a core rule; see `node_modules/@spree/docs/dist/developer/customization/validations.md`.
 
 ### Override a method (call `super`)
 
@@ -146,29 +84,6 @@ Omitting `super` replaces the original entirely. Keep overrides to read-only/der
 - To change it for one side only, decorate `Spree::Cart` **or** `Spree::Order` (the prepended module sits in front of the concern, `super` reaches it).
 - For both, decorate both classes (or prepend to the concern itself: `Spree::Purchase::Totals.prepend(MyTotals)` — Ruby 3 propagates to classes that already included it).
 - Most cart/order logic you'd want to change (adding items, totals, completion) is in workflows, not models — use hooks.
-
-### Permit a new attribute on writes
-
-```ruby
-Spree::Product.additional_permitted_attributes += [:brand_id]
-Spree::LineItem.additional_permitted_attributes += [:gift_note]
-```
-
-- Always `+=` (or `|=`). Never `<<` — the default is a frozen array (`FrozenError`) — and never `=`, which drops what other extensions added.
-- Put it in the model decorator's `prepended` (as above) or a `Rails.application.config.to_prepare` block, so it survives dev reloads of the engine's models.
-- API v3 controllers union this list with their own (`resource_permitted_attributes`); `Spree::PermittedAttributes` no longer exists.
-- Line items: `Spree::LineItem.additional_permitted_attributes` is the **only** thing that reaches the record through add-to-cart — sent top-level or inside `options` on `POST /carts/:id/items` (`Spree::Carts::AddItem`). Everything else in `options` is dropped, and `id`, `variant_id` and `quantity` can never be set that way (they were checked and priced already), even if you permit them.
-
-### Make it filterable
-
-```ruby
-# config/initializers/spree.rb
-Spree.ransack.add_attribute(Spree::Product, :brand_id)
-Spree.ransack.add_association(Spree::Product, :brand)
-Spree.ransack.add_scope(Spree::Product, :recently_added)
-```
-
-Without this, `q[brand_id_eq]=…` is silently dropped (200, unfiltered). `add_association` only widens the **Admin** API: the Store API follows just `storefront_ransackable_associations` (add `Spree::Product.storefront_ransackable_associations |= %w[brand]` in the same initializer if shoppers should filter by brand name) and the Seller API follows none. Hide a staff-only attribute from shoppers/sellers with `private_ransackable_attributes` (`{ store: [...], seller: [...] }`). See `spree-api-v3`.
 
 ## Controller decorator patterns (API v3)
 
@@ -255,35 +170,10 @@ API decorators must render JSON (`render_error` / the standard error envelope), 
 ## Common pitfalls
 
 - **Forgot `super`** — silently replaces Spree's logic.
-- **Instance variables in `prepended`** (`@setting = true`) live on the module, not instances — use `base.class_attribute :setting, default: true`.
-- **Constant references at boot** — `has_many :variants` without `class_name: 'Spree::Variant'` can hit load-order errors.
+- **Adding instead of overriding** — a new association, scope or method in a decorator works, but a model extension does the same and refuses to silently clobber another extension. Use `spree-model-extensions`.
 - **File/module mismatch** — `Spree::ProductDecorator` must live at `app/models/spree/product_decorator.rb`.
 - **Decorating `Spree::Order` for checkout behavior** — pre-checkout state is `Spree::Cart`; the order only exists after `Spree::Carts::Complete`.
-- **`belongs_to` without `optional: true`** — "must exist" errors on existing rows.
 - **`Spree.user_class`** — deprecated; decorate `Spree.customer_class` (default `Spree::Customer`) or `Spree.admin_user_class` (`Spree::AdminUser`).
-
-## Organizing many decorators
-
-```
-server/app/models/spree/
-├── product_decorator.rb        # the only file that calls prepend
-└── product/
-    ├── brand_decorator.rb      # plain modules
-    └── seo_decorator.rb
-```
-
-```ruby
-module Spree
-  module ProductDecorator
-    include Product::BrandDecorator
-    include Product::SeoDecorator
-  end
-
-  Product.prepend(ProductDecorator)
-end
-```
-
-Zeitwerk resolves the nested modules from their paths — no `require` / `require_dependency` (removed in Zeitwerk mode). Note the nested files also match the `*_decorator*.rb` glob, so they must not call `prepend` themselves.
 
 ## Migrating callback decorators
 
@@ -307,5 +197,4 @@ The payload is the serialized record (prefixed `id`), not a changeset. Registrat
 - `node_modules/@spree/docs/dist/developer/customization/decorators.md` (https://spreecommerce.org/docs/developer/customization/decorators)
 - `node_modules/@spree/docs/dist/developer/customization/validations.md` — hooks vs decorator validations vs registries
 - `node_modules/@spree/docs/dist/developer/customization/api.md` — custom API endpoints
-- `node_modules/@spree/docs/dist/developer/tutorial/model-and-api.md` — brand-on-product walkthrough
-- Related skills: `spree-workflows`, `spree-dependencies`, `spree-events-webhooks`, `spree-resource`, `spree-customization`
+- Related skills: `spree-model-extensions`, `spree-workflows`, `spree-dependencies`, `spree-events-webhooks`, `spree-resource`, `spree-customization`
