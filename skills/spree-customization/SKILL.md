@@ -32,7 +32,8 @@ Spree 6 is built to be extended without forking. The hard part is picking the pa
 | Add a whole new model + Admin/Store endpoint | **`spree generate api_resource Brand …`** | `spree-resource` |
 | Add a status to a core model | **`Spree::Return.add_status('on_hold', after: 'approved')`** + your own workflow to move records there | `spree-workflows` |
 | Change what a core flow fundamentally does | **Dependency swap** — `Spree::Dependencies.cart_add_item_workflow = 'MyApp::Carts::AddItem'` | `spree-dependencies` |
-| Add an association, scope or helper method to a core model | **Decorator** (`spree generate model_decorator Spree::Product`) — last resort | `spree-decorators` |
+| Add an association, validation, scope or method to a core model | **Model extension** — `Spree.model_extensions.add('Spree::Product', 'MyApp::ProductBrand')` | `spree-model-extensions` |
+| Change what an existing core method does | **Decorator** (`spree generate model_decorator Spree::Product`) — last resort | `spree-decorators` |
 | Add admin screens, fields, columns, nav items | **Dashboard plugin** in `apps/dashboard/src/plugins.ts` (`defineDashboardPlugin`) | `spree-dashboard`, `spree-dashboard-plugins` |
 | Share any of the above across apps | **Extension gem** (Rails engine) + optional dashboard plugin (`spree plugin new`) | `spree-extensions` |
 
@@ -98,11 +99,11 @@ Spree::Checkout::Registry.add_requirement(
 
 The requirement appears in the Cart API `requirements` array, so the storefront renders it without duplicating the rule, and `Carts::Complete` refuses to finish until it is satisfied.
 
-### Add a `brand_id` to products — resource + permitted attribute + decorator
+### Add a `brand_id` to products — resource + permitted attribute + model extension
 
 ```bash
 spree generate api_resource Brand name:string
-spree generate migration AddBrandIdToSpreeProducts brand_id:bigint:index
+spree generate migration AddBrandToSpreeProducts brand:belongs_to   # then change the line to: add_reference :spree_products, :brand, foreign_key: false
 spree migrate
 ```
 
@@ -112,19 +113,25 @@ Rails.application.config.to_prepare do
   Spree::Product.additional_permitted_attributes += [:brand_id]   # += — the default is frozen
   Spree::Product.storefront_ransackable_associations |= %w[brand]  # Store API filters follow only this list
 end
+Rails.application.config.after_initialize do
+  Spree.model_extensions.add('Spree::Product', 'MyApp::ProductBrand')
+end
 Spree.ransack.add_association(Spree::Product, :brand)            # Admin API filters
 Spree.permissions.register_scope(:brands, group: :catalog, resources: -> { [Spree::Brand] })
 
-# server/app/models/spree/product_decorator.rb — structural addition, the one legit decorator job
-module Spree
-  module ProductDecorator
-    def self.prepended(base)
-      base.belongs_to :brand, class_name: 'Spree::Brand', optional: true
+# server/app/models/my_app/product_brand.rb — a model extension, included in Spree::Product
+module MyApp
+  module ProductBrand
+    extend ActiveSupport::Concern
+
+    included do
+      belongs_to :brand, class_name: 'Spree::Brand', optional: true
     end
   end
-  Product.prepend(ProductDecorator)
 end
 ```
+
+Show it in responses with `Spree.api.extension_fields` — see `spree-model-extensions`.
 
 If the data is merchant-editable and doesn't need its own table, a **custom field** is less work than all of the above.
 
@@ -138,7 +145,7 @@ Rails.application.config.to_prepare do
 end
 ```
 
-Several rules are also plain store preferences (`address_requires_phone`, `company_field_enabled`, `disable_sku_validation`) — check those first. There is no general validator registry for other models: add a model validation with a decorator; veto *operations* with a `validate` hook.
+Several rules are also plain store preferences (`address_requires_phone`, `company_field_enabled`, `disable_sku_validation`) — check those first. There is no general validator registry for other models: add a model validation in a model extension (`spree-model-extensions`); veto *operations* with a `validate` hook.
 
 ### Replace cart add-to-cart logic — dependency swap
 
@@ -164,7 +171,7 @@ Keys end in `_workflow` for workflows (`carts_complete_workflow`, `order_cancel_
 ## Where to read further
 
 - `node_modules/@spree/docs/dist/developer/customization/quickstart.md` — the canonical recommended order
-- `…/customization/{configuration,workflows,dependencies,decorators,validations,metadata,model-preferences,permissions,checkout,api}.md`
+- `…/customization/{configuration,workflows,models,dependencies,decorators,validations,metadata,model-preferences,permissions,checkout,api}.md`
 - `…/providers/overview.md` and `…/how-to/custom-*.md` for each provider contract
 - `…/dashboard/customization/quickstart.md` for admin UI
 - Online: https://spreecommerce.org/docs/developer/customization/quickstart

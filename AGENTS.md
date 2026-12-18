@@ -4,7 +4,7 @@ This file follows the [agents.md](https://agents.md) cross-tool standard. It's a
 
 **Targets Spree 6.x.** For Spree 5.x projects, use the `v0.3.0` tag of this repository.
 
-If you're running in **Claude Code**, install this package as a plugin and you'll get the 39 SKILL.md files under `skills/` as on-demand context, the `spree-expert` subagent, two slash commands, and two safety hooks. See [README.md](./README.md) for install instructions.
+If you're running in **Claude Code**, install this package as a plugin and you'll get the 40 SKILL.md files under `skills/` as on-demand context, the `spree-expert` subagent, two slash commands, and two safety hooks. See [README.md](./README.md) for install instructions.
 
 If you're running in **any other tool**: read this file, then dive into the relevant `skills/<name>/SKILL.md` when the task matches its domain.
 
@@ -50,6 +50,7 @@ Users run Spree in their own infrastructure. Everything is opt-in customization.
 - Uniqueness validations use `scope: spree_base_uniqueness_scope` plus a DB index. Always pass `class_name` and `dependent` on associations.
 - Permit extra attributes on the model, inside `Rails.application.config.to_prepare` in an initializer: `Spree::Product.additional_permitted_attributes += [:brand_id]` (never `<<`).
 - From Spree 6.0.5, a `NoMethodError` or `NameError` on a Ruby API that Spree removed names its replacement and links the upgrade guide. On older versions the error is bare: look the name up in the removed APIs page or the 5.6 → 6.0 upgrade guide in `node_modules/@spree/docs/dist/developer/upgrades/`.
+- Add associations, validations, scopes and methods to core models with a **model extension** — a concern registered with `Spree.model_extensions.add('Spree::Product', 'MyApp::ProductBrand')` in `after_initialize`. Decorators (`Module#prepend`) are only for changing what an existing method does.
 - Merchant-managed data belongs in **custom fields**; schemaless private data in `metadata`.
 
 ### API v3 (REST)
@@ -139,10 +140,11 @@ When the task domain matches one of these, read the corresponding `skills/<name>
 | Domain | Skill |
 |---|---|
 | Project layout, conventions, CLI vs classic flavor | `spree-project` |
-| "Where does my customization belong?" — hook vs subscriber vs provider vs decorator | `spree-customization` |
+| "Where does my customization belong?" — hook vs subscriber vs provider vs model extension vs decorator | `spree-customization` |
 | Workflows and `Spree.hooks` — validate/lifecycle/context hooks, `has_status` | `spree-workflows` |
 | New model + API endpoint (`spree:api_resource` generator); OpenAPI for custom endpoints (rswag, `spree task openapi:generate`) | `spree-resource` |
-| Extending existing classes via decorators (`prepend`) — last resort | `spree-decorators` |
+| Adding associations, validations, scopes or methods to core models (`Spree.model_extensions`) | `spree-model-extensions` |
+| Changing what an existing method or API controller hook does (`prepend`) — last resort | `spree-decorators` |
 | Swapping core workflows/services/serializers via `Spree.dependencies` | `spree-dependencies` |
 | Installing extensions or writing your own gem | `spree-extensions` |
 | Plugging in tax, delivery rate, payment, search, payout, auth providers | `spree-providers` |
