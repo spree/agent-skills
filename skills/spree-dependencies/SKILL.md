@@ -1,6 +1,6 @@
 ---
 name: spree-dependencies
-description: Use when the user wants to replace a whole Spree 6 service, workflow or API serializer with their own class — swap the add-to-cart workflow, checkout completion, cart totals recalculation, order status writer, storefront access policy, or an API v3 serializer. Common phrasings include "Spree.dependencies", "Spree::Dependencies", "swap a service", "replace Spree::Carts::AddItem", "cart_add_item_workflow", "carts_complete_workflow", "cart_recalculate_totals_workflow", "storefront_access_policy_class", "override an API serializer", "Spree.api.product_serializer", "dependency injection in Spree", "spree:dependencies:list", "spree:dependencies:overrides", "my cart_add_item_service override stopped working", "what can I swap". Covers when a swap is justified (usually a workflow hook is better), subclassing a shipped workflow, service vs workflow seams, legacy *_service keys that are stashed not applied, API serializer seams, per-controller overrides, and the introspection rake tasks.
+description: Use when the user wants to replace a whole Spree 6 service, workflow or API serializer with their own class — swap the add-to-cart workflow, checkout completion, cart totals recalculation, order status writer, or an API v3 serializer. Common phrasings include "Spree.dependencies", "Spree::Dependencies", "swap a service", "replace Spree::Carts::AddItem", "cart_add_item_workflow", "carts_complete_workflow", "cart_recalculate_totals_workflow", "override an API serializer", "Spree.api.product_serializer", "dependency injection in Spree", "spree:dependencies:list", "spree:dependencies:overrides", "my cart_add_item_service override stopped working", "what can I swap". Covers when a swap is justified (usually a workflow hook is better), subclassing a shipped workflow, service vs workflow seams, legacy *_service keys that are stashed not applied, API serializer seams, per-controller overrides, and the introspection rake tasks.
 ---
 
 # Spree Dependencies (swapping whole classes)
@@ -52,7 +52,6 @@ Frequently swapped:
 | `fulfillment_create_workflow` / `fulfillment_update_workflow` | `Spree::Fulfillments::Create` / `::Update` | |
 | `payment_process_workflow`, `payment_capture_workflow`, `payment_void_workflow`, `refund_create_workflow` | `Spree::Payments::*`, `Spree::Refunds::Create` | |
 | `return_create_workflow` … `claim_*_workflow` | `Spree::Returns::*`, `Exchanges::*`, `Claims::*` | |
-| `storefront_access_policy_class` | `Spree::Storefront::AccessPolicy` | Store API record visibility (ownership + guest tokens); the B2B seam |
 | `products_for_context_service` | `Spree::Products::ForContext` | catalog narrowing for a buyer. From 6.1 a replacement must accept `market:` |
 | `category_create_workflow` / `collection_create_workflow` (6.1) | `Spree::Categories::Create` / `Spree::Collections::Create` | `perform(store:, attributes: {})`. Publish the new record on every active channel, unless `attributes` carry their own `publications` (a replacement must keep that). Call them instead of `create!` |
 | `order_change_confirm_workflow`, `order_change_preview_service` (6.1) | `Spree::OrderChanges::Confirm`, `Spree::OrderChanges::Preview` | edits of a placed order — prefer the `order_changes.*` hooks |
@@ -62,7 +61,7 @@ Frequently swapped:
 | `reporting_adapter` | `Spree::Reporting::Adapters::Live` | |
 | `search_product_presenter` | `nil` (set by a search gem) | |
 
-`ability_class` (`Spree::Ability`) builds every staff CanCanCan ability — Admin API JWT staff, the Seller API, imports/exports. Subclass `Spree::Ability`, keep `initialize(user, options = {})` (`options[:store]`, `options[:resource]`), call `super`, then add rules. It works behind the permission-key gate, and secret API keys (`Spree::ApiKeyAbility`) never consult it. See `spree-auth-permissions`.
+Permissions aren't a dependency to swap: extend them by registering permission scopes for your own resources (`spree-auth-permissions`).
 
 ## Replacing a workflow
 

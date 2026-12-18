@@ -1,6 +1,6 @@
 ---
 name: spree-auth-permissions
-description: Use when the user is working on who can sign in to Spree 6 and what they may do — staff roles and permission keys, secret-key scopes, registering permission scopes for an extension, 403 errors with `required_permission` / `required_scope`, storefront ownership rules (`Spree::Storefront::AccessPolicy`), custom login strategies (SSO, OIDC, Auth0/Okta/Entra/Firebase), JWT audiences, or swapping the customer/admin user class. Common phrasings include "Spree roles", "staff permissions", "add a role", "read_orders permission", "Spree.permissions.register_scope", "API key scopes", "403 Missing permission", "who can see this order", "SSO for the dashboard", "OIDC login", "custom authentication strategy", "Spree.customer_class", "admin_user_class", "CanCanCan in Spree 6". Spree 6.
+description: Use when the user is working on who can sign in to Spree 6 and what they may do — staff roles and permission keys, secret-key scopes, registering permission scopes for an extension, 403 errors with `required_permission` / `required_scope`, storefront ownership rules, custom login strategies (SSO, OIDC, Auth0/Okta/Entra/Firebase), JWT audiences, or swapping the customer/admin user class. Common phrasings include "Spree roles", "staff permissions", "add a role", "read_orders permission", "Spree.permissions.register_scope", "API key scopes", "403 Missing permission", "who can see this order", "SSO for the dashboard", "OIDC login", "custom authentication strategy", "Spree.customer_class", "admin_user_class", "CanCanCan in Spree 6". Spree 6.
 ---
 
 # Spree Auth & Permissions
@@ -11,7 +11,7 @@ Spree 6 has three principals and each has its own way of being authorized:
 |---|---|---|
 | **Staff** (`Spree.admin_user_class`, default `Spree::AdminUser`) | JWT (`aud: admin_api`) from `POST /api/v3/admin/auth/login` | Permission keys held by their **roles on the current store** |
 | **Integration** (server-to-server) | Secret key `sk_…` in `X-Spree-Api-Key` | The key's **scopes** (same keys as roles) |
-| **Customer** (`Spree.customer_class`, default `Spree::Customer`) | Publishable key `pk_…` + optional JWT (`aud: store_api`) | **Ownership**: scoped queries plus `Spree::Storefront::AccessPolicy` |
+| **Customer** (`Spree.customer_class`, default `Spree::Customer`) | Publishable key `pk_…` + optional JWT (`aud: store_api`) | **Ownership**: the Store API reads only the customer's own records |
 
 Marketplace sellers are a fourth surface (`/api/v3/seller`, JWT `aud: seller_api` + `X-Spree-Seller-Id`) — see `spree-marketplace`.
 
@@ -147,7 +147,7 @@ If a request carries both a JWT and a secret key, the JWT wins and the user's ro
 
 **Embedded data is gated too.** An endpoint is gated on its own key, but `?expand=` segments that pull in records of another kind are dropped unless the caller holds their read key (`orders`→`read_orders`, `payments`/`payment_splits`→`read_payments`, `customer(s)`→`read_customers`, `gift_card(s)`→`read_gift_cards`, `store_credit(s)`→`read_store_credits`), and gift card codes are masked for callers without `read_gift_cards`. In your own Admin controllers, use `holds_permission?('read_x')` (it mirrors the gate for both JWT staff and secret keys) before serializing data another permission guards.
 
-`GET /api/v3/admin/me` returns `permission_keys` (flat list) and the CanCanCan rule dump that the dashboard mirrors for UI gating. **Hiding a button in the UI is not authorization.** The API gate is the only enforcement.
+`GET /api/v3/admin/me` returns `permission_keys` (flat list), which the dashboard uses for UI gating. **Hiding a button in the UI is not authorization.** The API gate is the only enforcement.
 
 ### Secret-key specifics
 
@@ -155,46 +155,18 @@ If a request carries both a JWT and a secret key, the JWT wins and the user's ro
 - A publishable key can be bound to one channel (`channel_id`, also immutable). A bound key sets the request's channel on the server, and a conflicting `X-Spree-Channel` header is rejected.
 - Mint keys with the minimum scopes: `spree api-key create --type secret --scopes read_orders,write_fulfillments`.
 
-### About `Spree::Ability` and `ability_class`
+### What the permission catalog doesn't cover
 
-CanCanCan is still used **behind** the key gate for record-level rules. Every staff ability — JWT staff on the Admin API, sellers on the Seller API, imports and exports — is built from `Spree.ability_class` (`Spree::Dependencies.ability_class`, default `Spree::Ability`). When you need rules the permission catalog can't express, swap it:
+Permission keys answer "may this principal touch this kind of record" — nothing finer. Don't replace the ability class to add rules; it's no longer a supported extension point.
 
-```ruby
-# app/models/my_app/ability.rb
-module MyApp
-  class Ability < Spree::Ability
-    def initialize(user, options = {})   # keep this signature
-      super                              # options[:store]; options[:resource] = the seller on the Seller API
-      cannot :destroy, Spree::Order      # add can/cannot rules AFTER super
-    end
-  end
-end
-
-# config/initializers/spree.rb
-Spree::Dependencies.ability_class = 'MyApp::Ability'
-```
-
-What it does **not** change:
-
-- **The key gate runs first.** A custom ability can refuse records the key allows (a 403 without `required_permission`), but it can't let a request through that lacks the permission key.
-- **Secret API keys never consult it** — they use `Spree::ApiKeyAbility`, gated only by scopes.
-- **The no-seller `GET /api/v3/seller/me` answer** is always built from core `Spree::Ability`, so rules you add don't leak into it.
-- **The Store API** — customers aren't authorized with CanCanCan at all (see below).
-
-For narrowing what a listing returns, changing the scoped query is often simpler than an ability rule. State rules ("can't refund a canceled order") belong on the model or workflow.
+- **Record-state rules** ("can't refund a canceled order") belong on the model or in a workflow `validate` hook, so they bind every caller, secret keys included.
+- **Row-level limits** (a support agent restricted to one market) go in the controller's scoped query, e.g. a controller decorator overriding `scope` (`spree-decorators`).
 
 ## Storefront authorization (Store API)
 
-Customers never hold roles, and the Store API doesn't use CanCanCan. Access is ownership, enforced two ways:
+Customers never hold roles, and the Store API doesn't use CanCanCan. Access is ownership: every store controller reads through the store and the signed-in customer, and carts and orders also open to whoever holds the guest token (`X-Spree-Token`) until the customer claims them. Denials render as 403 `access_denied`.
 
-1. **Scoped queries.** Every store controller reads through the store and the owner, e.g. `storefront_access_policy.scope(Spree::Wishlist.for_store(current_store))`.
-2. **`Spree::Storefront::AccessPolicy`**, a single object with `readable?(record, token:)`, `writable?(record, token:)` and `scope(relation, token:)`:
-   - Default: the caller owns the record (`record.customer_id == user.id`). Guests own nothing.
-   - Carts, orders and order groups: the owner by JWT **or** whoever holds the guest token (`X-Spree-Token`). Writes are refused once the cart or order is completed.
-   - Companies (B2B): members with standing on the node or one of its ancestors.
-   - Denials raise `Spree::Storefront::AccessDenied`, which renders as 403 `access_denied`.
-
-For a custom customer-owned resource, follow the core pattern:
+For a custom customer-owned resource, scope the query to the store and the customer:
 
 ```ruby
 class Spree::Api::V3::Store::SavedListsController < Spree::Api::V3::Store::ResourceController
@@ -203,7 +175,7 @@ class Spree::Api::V3::Store::SavedListsController < Spree::Api::V3::Store::Resou
   protected
 
   def scope
-    storefront_access_policy.scope(MyApp::SavedList.for_store(current_store))
+    MyApp::SavedList.for_store(current_store).where(customer: current_user)
   end
 
   def model_class = MyApp::SavedList
@@ -212,22 +184,7 @@ class Spree::Api::V3::Store::SavedListsController < Spree::Api::V3::Store::Resou
 end
 ```
 
-Swap the policy only when access has to go **beyond the owner** (company-wide purchase visibility, shared wishlists). Subclass it and call `super`:
-
-```ruby
-# app/models/my_app/company_access_policy.rb
-class MyApp::CompanyAccessPolicy < Spree::Storefront::AccessPolicy
-  def scope(base, token: nil)
-    return base.where(company_id: approver_company_ids) if base.klass <= Spree::Order && approver?
-    super
-  end
-end
-
-# config/initializers/spree.rb
-Spree::Dependencies.storefront_access_policy_class = 'MyApp::CompanyAccessPolicy'
-```
-
-Don't use the policy for action vetoes like approval-required or spending limits. Those are checkout workflow `validate` hooks (see `spree-workflows`, `spree-b2b`). `/customers/me/*` stays owner-only by design.
+Action vetoes like approval-required or spending limits are checkout workflow `validate` hooks (see `spree-workflows`, `spree-b2b`). `/customers/me/*` stays owner-only by design.
 
 ## Authentication strategies (login providers)
 
@@ -340,5 +297,5 @@ Spree.admin_user_class = 'MyApp::StaffUser'
 - Custom login strategy: `node_modules/@spree/docs/dist/developer/how-to/custom-api-authentication.md`
 - Identity & SSO: `node_modules/@spree/docs/dist/developer/providers/sso.md`
 - Admin API auth: `node_modules/@spree/docs/dist/api-reference/admin-api/authentication.md`
-- Source: `spree/core/lib/spree/core/permission_configuration.rb`, `spree/core/lib/spree/core/permissions/default_catalog.rb`, `spree/api/app/controllers/concerns/spree/api/v3/scoped_authorization.rb`, `spree/core/app/models/spree/storefront/access_policy.rb`
+- Source: `spree/core/lib/spree/core/permission_configuration.rb`, `spree/core/lib/spree/core/permissions/default_catalog.rb`, `spree/api/app/controllers/concerns/spree/api/v3/scoped_authorization.rb`
 - Related skills: `spree-api-v3` (scopes list, error envelopes), `spree-security`, `spree-marketplace` (seller audience), `spree-b2b` (company access), `spree-dashboard` (UI permission gating).
