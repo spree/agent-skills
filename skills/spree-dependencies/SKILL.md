@@ -87,8 +87,12 @@ module MyStore
 
       private
 
+      # The item is already saved, so a failure here must not reach the caller:
+      # a retry would add the item a second time.
       def notify_recommendations
         MyStore::Recommendations.item_added(cart_id: cart.prefixed_id, sku: line_item.sku)
+      rescue StandardError => e
+        Rails.error.report(e, context: { workflow: 'carts.add_item' })
       end
     end
   end

@@ -11,7 +11,7 @@ Spree 6 has three principals and each has its own way of being authorized:
 |---|---|---|
 | **Staff** (`Spree.admin_user_class`, default `Spree::AdminUser`) | JWT (`aud: admin_api`) from `POST /api/v3/admin/auth/login` | Permission keys held by their **roles on the current store** |
 | **Integration** (server-to-server) | Secret key `sk_…` in `X-Spree-Api-Key` | The key's **scopes** (same keys as roles) |
-| **Customer** (`Spree.customer_class`, default `Spree::Customer`) | Publishable key `pk_…` + optional JWT (`aud: store_api`) | **Ownership**: the Store API reads only the customer's own records |
+| **Customer** (`Spree.customer_class`, default `Spree::Customer`) | Publishable key `pk_…` + optional JWT (`aud: store_api`) | **Ownership**: customer-owned records (carts, orders, addresses, wishlists) open only to their owner; the catalog is public to any publishable key |
 
 Marketplace sellers are a fourth surface (`/api/v3/seller`, JWT `aud: seller_api` + `X-Spree-Seller-Id`) — see `spree-marketplace`.
 
@@ -159,12 +159,12 @@ If a request carries both a JWT and a secret key, the JWT wins and the user's ro
 
 Permission keys answer "may this principal touch this kind of record" — nothing finer. Don't replace the ability class to add rules; it's no longer a supported extension point.
 
-- **Record-state rules** ("can't refund a canceled order") belong on the model or in a workflow `validate` hook, so they bind every caller, secret keys included.
+- **Record-state rules** ("can't refund a canceled order") belong on the model, which binds every caller, secret keys included. A workflow `validate` hook binds only that workflow: a quantity rule on `carts.add_item.validate` does not cover `carts.upsert_items` or the admin order workflows, so register it on every hook that reaches the record, or put it on the model.
 - **Row-level limits** (a support agent restricted to one market) go in the controller's scoped query, e.g. a controller decorator overriding `scope` (`spree-decorators`).
 
 ## Storefront authorization (Store API)
 
-Customers never hold roles, and the Store API doesn't use CanCanCan. Access is ownership: every store controller reads through the store and the signed-in customer, and carts and orders also open to whoever holds the guest token (`X-Spree-Token`) until the customer claims them. Denials render as 403 `access_denied`.
+Customers never hold roles, and the Store API doesn't use CanCanCan. Catalog reads (products, categories, markets) need only the publishable key. Customer-owned resources are read through the store and the signed-in customer, and carts and orders also open to whoever holds the guest token (`X-Spree-Token`) until the customer claims them. Denials render as 403 `access_denied`.
 
 For a custom customer-owned resource, scope the query to the store and the customer:
 

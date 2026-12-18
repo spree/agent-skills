@@ -81,7 +81,7 @@ If a request carries both credentials, the JWT wins.
 Every Admin controller maps its actions to one key: `index`/`show` → `read_<resource>`, everything else (including member actions like `/orders/{id}/cancel`) → `write_<resource>`. `write_*` implies `read_*`.
 
 - A secret key is checked against its **scopes**. Failure is 403 `access_denied` with `details.required_scope`.
-- JWT staff are checked against their **roles' permission keys on this store**. Failure is 403 with `details.required_permission`. A 403 without that detail means a record-level rule refused — those rules come from `Spree.ability_class` (swappable via `Spree::Dependencies.ability_class`; secret keys use `Spree::ApiKeyAbility` instead). See `spree-auth-permissions`.
+- JWT staff are checked against their **roles' permission keys on this store**. Failure is 403 with `details.required_permission`. See `spree-auth-permissions`.
 - Keys never decide *which* rows you see: every endpoint scopes through the current store.
 - Secret-key scopes are fixed at creation. To change them, mint a new key and revoke the old one.
 

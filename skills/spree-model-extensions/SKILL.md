@@ -107,7 +107,7 @@ Rails.application.config.after_initialize do
 
   %i[product_serializer admin_product_serializer].each do |serializer|
     Spree.api.extension_fields.attribute(serializer, :brand_id, value: ->(product) { product.brand&.prefixed_id })
-    Spree.api.extension_fields.association(serializer, one: :brand, serializer: 'MyApp::BrandSerializer', expand: true)
+    Spree.api.extension_fields.association(serializer, one: :brand, serializer: 'Spree::Api::V3::BrandSerializer', expand: true)
   end
 end
 ```
