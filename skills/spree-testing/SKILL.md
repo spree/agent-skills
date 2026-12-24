@@ -136,7 +136,7 @@ The fixtures have no categories, collections or promotions: create those yoursel
 | `:customer`, `:user` / `:admin_user` | `spree_customers(:jane)` / `spree_admin_users(:admin)` |
 | `:product`, `:variant` / `:product_in_stock` | `spree_products(:shirt)`, `spree_variants(:shirt)` / `spree_products(:lamp)` |
 | `:cart` / `:cart_with_line_items` | `spree_carts(:empty)` / `spree_carts(:filled)` |
-| `:cart_ready_for_delivery`, `:cart_ready_to_complete` | `spree_carts(…)` of the same name |
+| `:cart_ready_for_delivery`, `:cart_ready_to_complete` | `spree_carts(:ready_for_delivery)`, `spree_carts(:ready_to_complete)` |
 | `:order` / `:order_with_line_items` | `spree_orders(:empty)` / `spree_orders(:draft)` |
 | `:completed_order_with_totals` / `:order_ready_to_ship` / `:shipped_order` | `spree_orders(:placed)` / `:ready_to_ship` / `:shipped` |
 
@@ -176,7 +176,7 @@ order = result.value
 expect(order).to be_placed
 ```
 
-Prices are per currency — there is no `variant.price`. Assert with `variant.price_in('EUR')&.amount` / `variant.amount_in('EUR')`; set with `variant.set_price('EUR', 10)`, or `create_variant(prices: [{ currency: 'EUR', amount: 10 }], …)`.
+Prices are per currency — there is no `variant.price`. Assert with `variant.price_in('EUR')&.amount` / `variant.amount_in('EUR')`; set with `variant.set_price('EUR', 10)`, or create the variant with `create_variant(prices: [{ currency: 'EUR', amount: 10 }], …)` from 6.2, `create(:variant, price: 10, currency: 'EUR')` on 6.0 and 6.1.
 
 ## Store context and required associations
 
@@ -207,7 +207,7 @@ Workflows return a result: `success?`, `value`, `error`.
 
 ```ruby
 RSpec.describe MyApp::RequirePoNumber do        # a 'carts.complete.validate' handler
-  use_record_fixtures
+  use_record_fixtures                           # 6.2+; leave out on 6.0, 6.1
 
   after { Spree.hooks.unregister('carts.complete.validate', described_class) }
 
@@ -233,7 +233,7 @@ The subscriber generator writes a spec; the pattern:
 
 ```ruby
 RSpec.describe OrderPlacedSubscriber do
-  use_record_fixtures
+  use_record_fixtures                           # 6.2+; leave out on 6.0, 6.1
 
   let(:order) { spree_orders(:placed) }         # 6.0, 6.1: create(:completed_order_with_totals)
   let(:event) { Spree::Event.new(name: 'order.placed', payload: { 'id' => order.prefixed_id }) }

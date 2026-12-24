@@ -227,7 +227,7 @@ Loyalty pricing, gift-wrap fees, payment surcharges have no rules or codes — t
 
 ```ruby
 RSpec.describe Spree::Promotion::Rules::MinimumQuantity do
-  use_record_fixtures
+  use_record_fixtures # 6.2+; leave out on 6.0, 6.1
 
   let(:rule) { described_class.new(preferred_quantity: 3) }
   let(:cart) { spree_carts(:filled) } # 6.0, 6.1: create(:cart_with_line_items, line_items_count: 1)
