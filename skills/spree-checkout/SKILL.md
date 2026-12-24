@@ -273,7 +273,7 @@ Every write returns the whole cart with fresh totals and `requirements` — neve
 ## Testing
 
 ```ruby
-cart = create(:cart_ready_to_complete)
+cart = spree_carts(:ready_to_complete) # 6.0, 6.1: create(:cart_ready_to_complete)
 result = Spree.carts_complete_workflow.call(cart: cart)
 expect(result).to be_success
 expect(result.value).to be_placed
@@ -283,7 +283,7 @@ expect(Spree.carts_complete_workflow.call(cart: cart.reload).value).to eq(result
 after { Spree::Checkout::Registry.reset! }
 ```
 
-Factories: `:cart`, `:cart_with_line_items`, `:cart_ready_for_delivery`, `:cart_ready_to_complete`. See `spree-testing`.
+Carts to test with, from 6.2 (`use_record_fixtures`): `spree_carts(:empty)`, `:filled`, `:ready_for_delivery`, `:ready_to_complete`. On 6.0 and 6.1, factories: `:cart`, `:cart_with_line_items`, `:cart_ready_for_delivery`, `:cart_ready_to_complete`. See `spree-testing`.
 
 ## Common mistakes
 

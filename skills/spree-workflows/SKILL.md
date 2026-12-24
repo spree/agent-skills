@@ -270,8 +270,10 @@ Handlers are plain classes — unit-test them with a real workflow instance, and
 
 ```ruby
 RSpec.describe MyStore::CheckPurchaseLimit do
-  let(:cart)    { create(:cart) }
-  let(:variant) { create(:variant) }
+  use_record_fixtures                             # 6.2+; on 6.0, 6.1 use create(:cart), create(:variant)
+
+  let(:cart)    { spree_carts(:empty) }
+  let(:variant) { spree_variants(:shirt) }
   let(:handler) { 'MyStore::CheckPurchaseLimit' }
 
   before { Spree.hooks.register('carts.add_item.validate', handler) }

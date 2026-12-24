@@ -82,7 +82,7 @@ Targets **Spree 6.x**. Working on Spree 5.x? Install the [`v0.3.0`](https://gith
 | `spree-storefront` | The Next.js storefront and `@spree/sdk`. |
 | `spree-events-webhooks` | Events, subscribers and outbound webhooks (HMAC signing, retries with backoff, auto-disable, delivery-log redaction). |
 | `spree-i18n` | UI translations (`Spree.t` + YAML) and data translations (Mobility). |
-| `spree-testing` | RSpec + Factory Bot, `spree_dev_tools`, the API v3 shared contexts, dashboard tests. |
+| `spree-testing` | RSpec, `spree_dev_tools`, Spree's record fixtures (6.2+) and factories (6.0, 6.1), what to test, the API v3 shared contexts, dashboard tests. |
 | `spree-security` | Rails security + Spree-specific (secrets, encryption, webhook HMAC, data privacy, PCI). |
 | `spree-performance` | Recalculation, catalog N+1s, search latency, job queues, observability. |
 | `spree-deployment` | Deploying to Docker, Render, AWS — env vars, Solid Queue, dashboard build, S3/CDN. |

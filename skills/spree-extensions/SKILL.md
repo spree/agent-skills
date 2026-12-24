@@ -218,7 +218,7 @@ bundle exec rspec
 bundle exec rake spree:openapi:generate   # after API changes; commit openapi/*.yaml
 ```
 
-Uses RSpec + Factory Bot via `spree_dev_tools`. Put your factories in `lib/spree_reviews/factories.rb`. API specs use shared contexts from `spree/api/testing_support/v3/base` — `'API v3 Store'`, `'API v3 Admin authenticated'`, `'API v3 Admin with custom permissions'`, `'API v3 Seller authenticated'`. See `spree-testing`.
+Uses RSpec via `spree_dev_tools`. From 6.2, take Spree's records from its fixtures (`use_record_fixtures`, `spree_products(:shirt)`); on 6.0 and 6.1, from its factories. Create your own models with `create!`, or put factories for them in `lib/spree_reviews/factories.rb`. API specs use shared contexts from `spree/api/testing_support/v3/base` — `'API v3 Store'`, `'API v3 Admin authenticated'`, `'API v3 Admin with custom permissions'`, `'API v3 Seller authenticated'`. See `spree-testing`.
 
 ## Gotchas
 
