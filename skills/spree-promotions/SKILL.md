@@ -227,8 +227,10 @@ Loyalty pricing, gift-wrap fees, payment surcharges have no rules or codes — t
 
 ```ruby
 RSpec.describe Spree::Promotion::Rules::MinimumQuantity do
+  use_record_fixtures
+
   let(:rule) { described_class.new(preferred_quantity: 3) }
-  let(:cart) { create(:cart_with_line_items, line_items_count: 1) }
+  let(:cart) { spree_carts(:filled) } # 6.0, 6.1: create(:cart_with_line_items, line_items_count: 1)
 
   it 'is applicable to carts' do
     expect(rule.applicable?(cart)).to be(true)
@@ -242,7 +244,7 @@ RSpec.describe Spree::Promotion::Rules::MinimumQuantity do
 end
 ```
 
-Factories: `:promotion`, `:promotion_with_item_adjustment`, `:promotion_with_order_adjustment`, `:promotion_with_item_total_rule`, `:free_shipping_promotion`, `:cart_with_line_items`. Test eligibility against a **cart**, not only an order.
+From 6.2, create promotions with `create!`; Spree's fixtures have none. On 6.0 and 6.1, factories: `:promotion`, `:promotion_with_item_adjustment`, `:promotion_with_order_adjustment`, `:promotion_with_item_total_rule`, `:free_shipping_promotion`, `:cart_with_line_items`. Test eligibility against a **cart**, not only an order.
 
 ## "Promotion isn't applying"
 

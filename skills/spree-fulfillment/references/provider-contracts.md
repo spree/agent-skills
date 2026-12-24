@@ -57,7 +57,7 @@ end
 `estimated_delivery_date`, `metadata`. The merchant narrows/renames/marks up services per method
 (`Spree::DeliveryMethodService` rows), matched on `carrier` + `service_level`.
 
-Test it as a plain object: `described_class.new(create(:delivery_method, rate_provider: described_class.to_s)).estimates(package)` with the carrier client stubbed.
+Test it as a plain object: `described_class.new(delivery_method).estimates(package)` with the carrier client stubbed. Create the method with `create_delivery_method(name: 'Courier', store: store, rate_provider: described_class.to_s)` from 6.2, or `create(:delivery_method, rate_provider: described_class.to_s)` on 6.0 and 6.1 (see `spree-testing`).
 
 ## Fulfillment provider
 

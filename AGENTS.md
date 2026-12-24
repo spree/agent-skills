@@ -119,9 +119,11 @@ spree test spec/models/...:42          # one example
 bundle exec rake test_app               # regenerate the dummy app (after schema changes)
 ```
 
-- RSpec + Factory Bot — **not** Minitest, **not** fixtures. Install `spree_dev_tools` for Spree factories and the `'API v3 Store'` / `'API v3 Admin'` shared contexts.
-- Always use factories (`create(:cart_ready_to_complete)`, `create(:completed_order_with_totals)`), never `Model.create` directly. Prefer `build` when persistence isn't needed.
-- Don't test Rails framework guarantees. Test your custom logic.
+- RSpec — **not** Minitest. Install `spree_dev_tools` for Spree's test setup and the `'API v3 Store'` / `'API v3 Admin'` shared contexts.
+- **Spree 6.2+:** take Spree's records from its fixtures — `require 'spree/testing_support/record_fixtures'`, `use_record_fixtures` in the outermost `describe`, then `spree_carts(:ready_to_complete)`, `spree_orders(:placed)`. Create the rest with `create!`. Spree's factories are deprecated and go away in 7.0.
+- **Spree 6.0 and 6.1:** use Spree's factories (`create(:cart_ready_to_complete)`, `create(:completed_order_with_totals)`).
+- Factories for your own models are fine on every version.
+- Don't test Rails or Spree guarantees. Test your custom logic, once, and check that a regression test fails without the fix. Details: `skills/spree-testing`.
 
 ## Security non-negotiables
 
