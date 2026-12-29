@@ -13,7 +13,7 @@ grep -rnE "<pattern>" app config lib spec
 
 | Pattern | Status | Replacement |
 |---|---|---|
-| `checkout_flow`, `go_to_state`, `insert_checkout_step`, `remove_checkout_step`, `remove_transition` | Removed | `Spree::Checkout::Registry.add_requirement(step:, field:, message:, satisfied:, applicable:)`, `register_step(name:, satisfied:, requirements:, before:/after:)`, `Registry.base_steps` (see **spree-checkout**) |
+| `checkout_flow`, `go_to_state`, `insert_checkout_step`, `remove_checkout_step`, `remove_transition` | Removed | `Spree::Checkout::Registry.add_requirement(step:, field:, message:, satisfied:, applicable:)` (from 6.2 `code:` and a translation replace `message:`), `register_step(name:, satisfied:, requirements:, before:/after:)`, `Registry.base_steps` (see **spree-checkout**) |
 | `state_machine`, `before_transition`, `after_transition`, `order.state ==`, `.next!`, `.advance` | Removed | No state machines anywhere. Statuses are string `status` columns (`Spree::HasStatus`, `Model.add_status('x', after: 'y')`); transitions are workflows — hook with `Spree.hooks.register('<flow>.<hook>', handler)` or subscribe to events (see **spree-workflows**) |
 | `payment_state`, `shipment_state` | Deprecated alias | `payment_status`, `fulfillment_status` — read only; written by `Spree::Orders::UpdateStatuses`. Never assign |
 | `q[state_eq]=complete`, `where(state: 'complete')` on orders | Changed | Orders: `status` `draft`/`placed`/`canceled`; API filter `q[status_eq]=placed`. Carts have no status (`completed_at` only) |

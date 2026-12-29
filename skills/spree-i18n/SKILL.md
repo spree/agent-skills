@@ -171,6 +171,7 @@ Spree.t('custom_feature.title', default: 'Rewards')
 - Enable Rails fallbacks with `config.i18n.fallbacks = [:en]` in `config/application.rb` (setting `I18n.fallbacks` in an initializer doesn't enable the backend module). Production.rb usually has `config.i18n.fallbacks = true`.
 - `Spree::BaseMailer` configures the store's Mobility fallbacks, so translated data in emails resolves like in the API.
 - Keep YAML tidy with `i18n-tasks` (`normalize`, `missing`, `unused`).
+- The message of a checkout requirement you register is `spree.checkout_requirements.<code>`, where `%{label}` is the custom field's label (6.2+, see `spree-checkout`).
 - Permission catalog labels for scopes you register live under `spree.permissions_catalog.resources.<name>`.
 
 ## Dashboard strings — i18next

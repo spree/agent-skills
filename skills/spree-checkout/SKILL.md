@@ -1,6 +1,6 @@
 ---
 name: spree-checkout
-description: Use when the user is working on Spree 6 checkout — the Cart → Order split, checkout requirements and advisory steps, `Spree::Checkout::Registry` (add_requirement / register_step / base_steps), cart completion (`Spree::Carts::Complete`), `carts.complete` / `carts.add_item` workflow hooks, addresses, payment sessions, guest checkout, cart association/merge on login, or the Store API / `@spree/sdk` checkout sequence. Common phrasings include "checkout broken", "cart won't complete", "why can't this cart complete", "add a checkout step", "require a field before checkout", "require terms acceptance", "skip the delivery step", "order stuck", "double charge", "guest checkout", "cart not found after checkout", "merge carts on login", "custom checkout validation", "block checkout if…". Covers where each customization belongs and how completion guarantees idempotency.
+description: Use when the user is working on Spree 6 checkout — the Cart → Order split, checkout requirements and advisory steps, `Spree::Checkout::Registry` (add_requirement / register_step / base_steps), cart completion (`Spree::Carts::Complete`), `carts.complete` / `carts.add_item` workflow hooks, addresses, payment sessions, guest checkout, cart association/merge on login, or the Store API / `@spree/sdk` checkout sequence. Common phrasings include "checkout broken", "cart won't complete", "why can't this cart complete", "add a checkout step", "require a field before checkout", "ask for a delivery date at checkout", "age check", "VAT number at checkout", "require terms acceptance", "skip the delivery step", "order stuck", "double charge", "guest checkout", "cart not found after checkout", "merge carts on login", "custom checkout validation", "block checkout if…". Covers where each customization belongs and how completion guarantees idempotency.
 ---
 
 # Spree Checkout
@@ -76,46 +76,86 @@ Nothing on the server refuses a write because of the step — clients may set em
 
 ## Customizing: `Spree::Checkout::Registry`
 
-Configure in `server/config/initializers/spree.rb`. One declaration feeds **both** the `requirements` array and the completion gate.
+One declaration feeds **both** the `requirements` array and the completion gate. Pick the smallest thing that does the job:
 
-Registration timing: the Registry is plain class-level state loaded from `lib/` — core never resets it at boot (only `Registry.reset!`, meant for tests), so top-level initializer calls or a `Rails.application.config.after_initialize` block both work. Avoid `config.to_prepare`: it re-runs on every dev code reload and `add_requirement` / `register_step` append without de-duplicating, so each reload adds another copy of the requirement.
+| You need | Do this |
+|---|---|
+| A value from every shopper (delivery date, gift message) | No code (6.1): an `order` custom field with `storefront_visible`, `storefront_writable` and `validations: { required: true }`. It reports `custom_field_required` by itself |
+| A value from some carts only (a VAT number from companies) | The same field, **not** marked required, plus `add_requirement` |
+| A check on the answer that the field's own validation rules can't express (at least two days' notice) | `add_requirement` with a `code` of its own |
+| A stage of its own (an age check) | An optional field plus `register_step` |
+| A veto the shopper can't fix (fraud, credit hold) | A `carts.complete.validate` hook, not a requirement |
+
+Keep the answer in a custom field in every case (6.1; on 6.0 shoppers can't write custom fields, so keep it in the cart's `metadata`). The Next.js storefront then shows the input, saves it and puts the message beside it with no storefront change (`spree-storefront`).
+
+**Where it goes:** at the end of `server/config/initializers/spree.rb`, outside the blocks in that file, then `spree restart`. The project must run from source (`spree eject`). The Registry is plain class-level state that core never resets at boot, so the top level of the initializer and an `after_initialize` block both work. Never `config.to_prepare`: it re-runs on every dev code reload, and `add_requirement` / `register_step` append without de-duplicating.
+
+**A custom field is data, not code.** Create the definition in every environment before you deploy a rule that reads it. Without the field shoppers see no input, so a rule that requires it blocks every cart it applies to.
 
 ### Add a requirement to an existing step
 
 ```ruby
-# Require accepting terms before placing the order (stored in cart metadata,
-# written by the storefront via PATCH /carts/:id { metadata: { terms_accepted: true } })
+# A VAT number, kept in the order custom field checkout.vat_number, when a company is buying
 Spree::Checkout::Registry.add_requirement(
-  step: :payment,
-  field: :terms_accepted,                       # code becomes "terms_accepted_required"
-  message: 'You must accept the terms of sale',
-  satisfied: ->(cart) { ActiveModel::Type::Boolean.new.cast(cart.metadata['terms_accepted']) },
-  applicable: ->(cart) { cart.market&.name == 'Europe' } # optional, checked before satisfied:
+  step: :address,
+  field: 'checkout.vat_number',          # the custom field's full key: namespace.key
+  code: 'custom_field_required',         # 6.2+
+  applicable: ->(cart) { cart.b2b? },    # optional, checked before satisfied:
+  satisfied: ->(cart) { cart.has_custom_field?('checkout.vat_number') }
+)
+
+# At least two days' notice for a delivery date the shopper has filled in
+Spree::Checkout::Registry.add_requirement(
+  step: :delivery,
+  field: 'checkout.delivery_date',
+  code: 'delivery_date_too_soon',        # 6.2+
+  applicable: ->(cart) { cart.has_custom_field?('checkout.delivery_date') },
+  satisfied: ->(cart) { cart.get_custom_field('checkout.delivery_date').value.to_date >= 2.days.from_now.to_date }
 )
 ```
 
-- `code` is always derived as `"#{field}_required"` for added requirements.
-- `message` is stored verbatim at boot — a `Spree.t` call here resolves once, in the boot locale. For per-request translation use `register_step` (its `requirements:` lambda runs per cart).
-- `Spree::Checkout::Registry.remove_requirement(step:, field:)` removes one you (or an extension) registered.
+```yaml
+# server/config/locales/en.yml, under the en: key already there; other languages in their own file
+en:
+  spree:
+    checkout_requirements:
+      delivery_date_too_soon: Choose a delivery date at least two days from now
+      age_not_confirmed: Confirm that you are 18 or older   # for the step below
+```
+
+- **`code` says what is wrong, and picks the message (6.2+).** Left out, it is `"#{field}_required"`. A field can have several rules, each with its own code.
+- **The message is the translation at `spree.checkout_requirements.<code>` (6.2+)**, in the shopper's language. It can use `%{label}`, the custom field's label. `custom_field_required` needs no translation of yours: Spree writes "VAT number is required" from the label. Without a translation the message says the field is invalid, or required if you gave no `code`.
+- **Reuse only `custom_field_required`.** Spree and the storefront treat some built-in codes differently, such as `payment_required` and `out_of_stock`.
+- **`message:` is deprecated in 6.2** and goes away in 6.5: it is the same text in every language, fixed at boot.
+- **Spree 6.0 and 6.1:** `add_requirement` takes no `code:` (it raises an `ArgumentError`) and `message:` is required. The code is always `"#{field}_required"`, e.g. `checkout.vat_number_required`.
+- `cart.b2b?` is also true for a buyer with a single company that the cart doesn't name yet; `cart.company` is nil then.
+- `Registry.remove_requirement(step:, field:)` removes every rule you (or an extension) registered for that field; add `code:` (6.2+) to remove one.
 
 PO numbers are already built in: set `po_number_required` on the company and the cart reports `po_number_required` (see `spree-b2b`). Don't re-register it.
 
 ### Add a whole step
 
 ```ruby
+# Confirm the shopper's age when the cart holds a product tagged age-restricted.
+# checkout.age_confirmed is an optional boolean order field.
 Spree::Checkout::Registry.register_step(
-  name: :loyalty,
+  name: :age_check,
   before: :payment,                                  # or after:; before: wins if both
-  applicable: ->(cart) { cart.customer.present? },
-  satisfied: ->(cart) { cart.metadata['loyalty_number'].present? },
-  requirements: ->(cart) {
-    [{ step: 'loyalty', field: 'loyalty_number', code: 'loyalty_number_missing',
-       message: Spree.t('loyalty.number_required', default: 'Enter your loyalty number') }]
+  applicable: ->(cart) { cart.products.tagged_with('age-restricted').exists? },
+  satisfied: ->(cart) { cart.get_custom_field('checkout.age_confirmed')&.serialize_value == true },
+  requirements: ->(_cart) {
+    [{ step: 'age_check', field: 'checkout.age_confirmed', code: 'custom_field_required',
+       message: I18n.t('spree.checkout_requirements.age_not_confirmed') }]
   }
 )
 ```
 
-Unanchored steps (or anchors this cart doesn't have, like `before: :payment` on a free cart) land right before `complete`. `Registry.remove_step(:loyalty)` undoes it.
+- **Test a yes or no field for `true`**, not with `has_custom_field?`: a box ticked and then cleared is saved as `false`, which counts as a value.
+- `requirements:` runs for each cart, so `I18n.t` there follows the shopper's language on every version. From 6.2 `code` and `message` are optional and work as in `add_requirement`; on 6.0 and 6.1 always give the `message`.
+- Always return at least one requirement for an unsatisfied step. Completion checks requirements, so a step that reports none holds nothing up.
+- To tell whether your step is done, check that no `requirements` entry names it. `current_step` and `completed_steps` can't be trusted for it: Spree lists its own requirements first, so until the cart is paid `completed_steps` can include a step that isn't done.
+
+Unanchored steps (or anchors this cart doesn't have, like `before: :payment` on a free cart) land right before `complete`. `Registry.remove_step(:age_check)` undoes it.
 
 ### Reorder or drop built-in steps
 
@@ -129,9 +169,9 @@ Removing a step only removes the **label**. Requirements filed under it still ga
 
 ### Storing the data a requirement checks
 
-**For input the shopper gives you (a delivery date, a gift message, an engraving), prefer a custom field from 6.1.** An order or line item definition marked `storefront_writable` (and `storefront_visible`) is written through the Store API: `client.carts.update(cart.id, { custom_fields: [{ key: 'checkout.delivery_date', value: '2026-10-12' }] }, opts)`, or `custom_fields` on a cart item. Spree checks each value against the field's rules (`422` naming the field), a required field reports the `custom_field_required` requirement by itself, and completing checkout copies the values to the order (and to every seller's order). `client.customFieldDefinitions.list({ resource_type_eq: 'order' })` lists the writable fields. A key that is not a writable field of the store is refused. Don't register your own requirement for these.
+**For input the shopper gives you (a delivery date, a gift message, an engraving), use a custom field (6.1).** An order or line item definition marked `storefront_writable` (and `storefront_visible`) is written through the Store API: `client.carts.update(cart.id, { custom_fields: [{ key: 'checkout.delivery_date', value: '2026-10-12' }] }, opts)`, or `custom_fields` on a cart item. Spree checks each value against the field's rules (`422` naming the field), a required field reports the `custom_field_required` requirement by itself, and completing checkout copies the values to the order (and to every seller's order). `client.customFieldDefinitions.list({ resource_type_eq: 'order' })` lists the writable fields. A key that is not a writable field of the store is refused. Don't register a requirement for a field that is always required; register one only for a condition or a check of the answer.
 
-`Spree::Cart` also has a `metadata` JSON column the Store API accepts on `PATCH /api/v3/store/carts/:id` (merged, not replaced). Use it for data with no rules or label. At completion the cart's `metadata` is **deep-copied onto the order** (and, for a checkout split between sellers, onto every child order and the `OrderGroup`), so `order.metadata['vat_number']` is still there after placement. After that the two are independent — editing one never changes the other. **Treat those keys as customer input:** shoppers write cart metadata through the Store API, so never keep anything your code later trusts there (fraud/approval flags, prices, entitlements) — use a staff-only field, a custom field that is **not** `storefront_writable`, or your own column for that. A `storefront_writable` custom field is customer input too.
+`Spree::Cart` also has a `metadata` JSON column the Store API accepts on `PATCH /api/v3/store/carts/:id` (merged, not replaced). Use it for data with no rules or label. At completion the cart's `metadata` is **deep-copied onto the order** (and, for a checkout split between sellers, onto every child order and the `OrderGroup`), so `order.metadata['referral_code']` is still there after placement. After that the two are independent — editing one never changes the other. **Treat those keys as customer input:** shoppers write cart metadata through the Store API, so never keep anything your code later trusts there (fraud/approval flags, prices, entitlements) — use a staff-only field, a custom field that is **not** `storefront_writable`, or your own column for that. A `storefront_writable` custom field is customer input too.
 
 ## Completion: `Spree::Carts::Complete`
 
@@ -265,10 +305,10 @@ Every write returns the whole cart with fresh totals and `requirements` — neve
 3. `payment_required` though the customer paid → a gift card or store credit was removed: **any item change runs `Spree::Carts::Recalculate`, which unapplies gift cards and checkout store credit**. Re-apply after editing items.
 4. `coupon_code_unavailable` → the cart no longer holds its single-use batch code (another cart took it over, or an order used it). The next cart read drops it with a warning; the shopper re-reviews the total (see `spree-promotions`).
 5. `delivery_method_required` with no rates → the address has no matching delivery zone; `cart.warnings` carries `delivery_unavailable` per item.
-6. A custom requirement never clears → your `satisfied:` lambda reads data the storefront never writes. `custom_field_required` never clears → the storefront does not send the field (`custom_fields: [{ key, value }]` on the cart or the item), or the definition is not `storefront_writable`.
+6. A custom requirement never clears → your `satisfied:` lambda reads data the storefront never writes, or the custom field it names doesn't exist in this environment. `custom_field_required` never clears → the storefront does not send the field (`custom_fields: [{ key, value }]` on the cart or the item), or the definition is not `storefront_writable`.
 7. `ship_address_outside_market` / `not_available_in_market` → the address or an item does not belong to the cart's market. Change the address, remove the item, or move the cart with `market_id`.
 8. `401 authentication_required` on a cart that worked a moment ago → a customer took the cart over. Send their JWT.
-7. Rejected by a hook → the error message comes from `workflow.reject!` / `workflow.errors` in some `carts.complete.validate` handler; `Spree.hooks.keys` lists registrations.
+9. Rejected by a hook → the error message comes from `workflow.reject!` / `workflow.errors` in some `carts.complete.validate` handler; `Spree.hooks.keys` lists registrations.
 
 ## Testing
 
@@ -288,7 +328,7 @@ Carts to test with, from 6.2 (`use_record_fixtures`): `spree_carts(:empty)`, `:f
 ## Common mistakes
 
 - Looking for `order.state`, `next!`, `checkout_flow` — gone. Steps are derived; requirements are the gate.
-- Adding a model validation on `Spree::Cart` for a checkout field — that blocks every partial write. Use a Registry requirement.
+- Adding a model validation on `Spree::Cart` for a checkout field — that blocks every partial write. Use a required custom field or a Registry requirement.
 - Rejecting in `before_finalize` — money already moved.
 - Reading `line_item.order` in code that runs during checkout — use `owner`.
 - Hardcoding the step list in the storefront — render from `completed_steps` / `current_step` and route by `requirements[].code`.
@@ -298,6 +338,7 @@ Carts to test with, from 6.2 (`use_record_fixtures`): `spree_carts(:empty)`, `:f
 
 - `node_modules/@spree/docs/dist/developer/core-concepts/carts.md` and `orders.md`
 - `node_modules/@spree/docs/dist/developer/customization/checkout.md` — Registry
+- `node_modules/@spree/docs/dist/developer/how-to/custom-checkout-requirement.md` (6.2+; online: https://spreecommerce.org/docs/developer/how-to/custom-checkout-requirement) — a requirement or step end to end, file by file, from the rule to the storefront section
 - `node_modules/@spree/docs/dist/developer/customization/workflows.md` — hooks
 - `node_modules/@spree/docs/dist/developer/sdk/store/cart-checkout.md`
 - Related skills: `spree-order-totals`, `spree-taxes`, `spree-payments`, `spree-promotions`, `spree-fulfillment`, `spree-workflows`, `spree-b2b`

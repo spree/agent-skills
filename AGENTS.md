@@ -52,6 +52,7 @@ Users run Spree in their own infrastructure. Everything is opt-in customization.
 - From Spree 6.0.5, a `NoMethodError` or `NameError` on a Ruby API that Spree removed names its replacement and links the upgrade guide. On older versions the error is bare: look the name up in the removed APIs page or the 5.6 → 6.0 upgrade guide in `node_modules/@spree/docs/dist/developer/upgrades/`.
 - Add associations, validations, scopes and methods to core models with a **model extension** — a concern registered with `Spree.model_extensions.add('Spree::Product', 'MyApp::ProductBrand')` in `after_initialize`. Decorators (`Module#prepend`) are only for changing what an existing method does.
 - Merchant-managed data belongs in **custom fields**; schemaless private data in `metadata`.
+- Ask shoppers for something at checkout with an order **custom field** (`storefront_writable`; mark it required when every shopper must answer). Add `Spree::Checkout::Registry.add_requirement` / `register_step` only when some carts need it or the answer needs a check. See `skills/spree-checkout/SKILL.md`.
 
 ### API v3 (REST)
 
