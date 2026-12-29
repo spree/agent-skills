@@ -86,7 +86,9 @@ One declaration feeds **both** the `requirements` array and the completion gate.
 | A stage of its own (an age check) | An optional field plus `register_step` |
 | A veto the shopper can't fix (fraud, credit hold) | A `carts.complete.validate` hook, not a requirement |
 
-Keep the answer in a custom field in every case (6.1; on 6.0 shoppers can't write custom fields, so keep it in the cart's `metadata`). The Next.js storefront then shows the input, saves it and puts the message beside it with no storefront change (`spree-storefront`).
+**From 6.1, keep the answer in a custom field in every case.** The Next.js storefront then shows the input, saves it and puts the message beside it with no storefront change (`spree-storefront`).
+
+**On 6.0 shoppers can't write custom fields.** Keep the answer in the cart's `metadata`, and build the input that writes it in the storefront yourself: nothing built in does. Ship that input before the rule, or the rule blocks every cart it applies to.
 
 **Where it goes:** at the end of `server/config/initializers/spree.rb`, outside the blocks in that file, then `spree restart`. The project must run from source (`spree eject`). The Registry is plain class-level state that core never resets at boot, so the top level of the initializer and an `after_initialize` block both work. Never `config.to_prepare`: it re-runs on every dev code reload, and `add_requirement` / `register_step` append without de-duplicating.
 
