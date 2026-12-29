@@ -20,7 +20,8 @@ Spree 6 is built to be extended without forking. The hard part is picking the pa
 | Run code *inside* a core flow (after finalize, before cancel, feed pricing/provider context) | **Workflow lifecycle / context hook** — `carts.complete.after_finalize`, `orders.cancel.before_cancel`, `set_*_context` | `spree-workflows` |
 | React *after* something happened in your own app (index, sync, email, audit) | **Event subscriber** — `Spree::Subscriber` on `order.placed`, `product.updated`… | `spree-events-webhooks` |
 | Tell an external system something happened, no Ruby | **Webhook endpoint** — dashboard → Settings → Webhooks, or Admin API | `spree-events-webhooks` |
-| Require something before checkout completes (PO number, phone, age check) or add a checkout step | **`Spree::Checkout::Registry.add_requirement` / `register_step`** — surfaces in the Cart API `requirements[]` | `spree-checkout` |
+| Ask every shopper for a value at checkout (delivery date, gift message) | **A required order custom field** — `storefront_visible`, `storefront_writable`, `validations: { required: true }`; no code (6.1) | `spree-checkout` |
+| Require something only from some carts (VAT number, age check), check an answer, or add a checkout step | **`Spree::Checkout::Registry.add_requirement` / `register_step`** — surfaces in the Cart API `requirements[]`; keep the answer in a custom field | `spree-checkout` |
 | Replace how tax, delivery rates, fulfillment, search, pricing, inventory, payouts, digital delivery or payments work | **Provider** — register a class (`Spree.tax_providers`, `Spree.delivery_rate_providers`, `Spree.search_provider = …`, `Spree.payment_methods`, …) and select it on the store/market/method | `spree-providers`, `spree-taxes`, `spree-payments` |
 | Sign customers/staff in with your own IdP or token | **Auth strategy** — `Spree.store_authentication_strategies.add(:idp, MyApp::Auth::IdpStrategy)` (also `admin_`/`seller_`) | `spree-auth-permissions` |
 | Store extra merchant-facing data (material, care instructions, gift message) | **Custom fields** — `CustomFieldDefinition` + `record.set_custom_field('custom.material', 'Cotton')`; typed, filterable, `storefront_visible` | `spree-catalog` |
@@ -85,19 +86,21 @@ end
 
 Subscribers are not auto-discovered — without the generator, add `Spree.subscribers << ErpOrderSyncSubscriber` yourself.
 
-### Require a PO number for B2B carts — checkout requirement
+### Require a VAT number from companies — checkout requirement
 
 ```ruby
+# server/config/initializers/spree.rb
+# checkout.vat_number is an order custom field, storefront_writable and not marked required
 Spree::Checkout::Registry.add_requirement(
-  step: :payment,
-  field: :po_number,
-  message: 'PO number is required',
-  satisfied: ->(cart) { cart.metadata['po_number'].present? },
-  applicable: ->(cart) { cart.company.present? }
+  step: :address,
+  field: 'checkout.vat_number',
+  code: 'custom_field_required',   # 6.2+; on 6.1 give a message: instead
+  applicable: ->(cart) { cart.b2b? },
+  satisfied: ->(cart) { cart.has_custom_field?('checkout.vat_number') }
 )
 ```
 
-The requirement appears in the Cart API `requirements` array, so the storefront renders it without duplicating the rule, and `Carts::Complete` refuses to finish until it is satisfied.
+The requirement appears in the Cart API `requirements` array, so the storefront renders it without duplicating the rule, and `Carts::Complete` refuses to finish until it is satisfied. A PO number needs no code: set `po_number_required` on the company (`spree-b2b`).
 
 ### Add a `brand_id` to products — resource + permitted attribute + model extension
 
