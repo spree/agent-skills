@@ -119,6 +119,7 @@ For the full command reference see `dist/developer/cli/commands.md` in the insta
 ```bash
 spree test                             # whole suite
 spree test spec/models/...:42          # one example
+spree exec bundle exec rspec           # app without Docker (SPREE_CLI_RUNNER=direct)
 
 # Only when developing a Spree engine or extension:
 bundle exec rake test_app               # regenerate the dummy app (after schema changes)
@@ -133,7 +134,7 @@ bundle exec rake test_app               # regenerate the dummy app (after schema
 ## Security non-negotiables
 
 - Secrets live in Rails encrypted credentials or env vars — never in the repo, and never in `VITE_*` dashboard variables.
-- Set the three Active Record encryption keys (`ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `_DETERMINISTIC_KEY`, `_KEY_DERIVATION_SALT`) in every environment. Spree encrypts webhook signing secrets, gateway customer IDs and OAuth identity tokens only when they're configured — otherwise plaintext. New projects get a dev set in `.env`; `spree encryption init` adds one to older projects, `spree encryption init --print` prints a production set. Never change them once data is encrypted.
+- Set the three Active Record encryption keys (`ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `_DETERMINISTIC_KEY`, `_KEY_DERIVATION_SALT`) in every environment. Spree encrypts webhook signing secrets, gateway customer IDs and OAuth identity tokens only when they're configured — otherwise plaintext. New projects get a dev set in `.env`; `spree encryption init` adds one to older projects, `spree encryption init --print` prints a production set (without Docker: `spree exec bin/rails db:encryption:init`). Never change them once data is encrypted.
 - Webhook receivers MUST verify the HMAC-SHA256 signature with a timing-safe compare and a replay window, and dedupe on the event `id` — failed deliveries are retried with backoff (up to 5 attempts).
 - Resolve every ID from a request through `current_store` (and ownership / the seller) — including IDs inside write bodies — and don't widen Store/Seller API Ransack filters to private data.
 - Publishable keys (`pk_*`) are safe in client code. Secret keys (`sk_*`) are server-to-server only — never in mobile apps or browser JS. Grant them minimum scopes.

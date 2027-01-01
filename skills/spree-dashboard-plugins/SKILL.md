@@ -138,9 +138,12 @@ Either way keep `src/` in `files`: the Vite plugin resolves your package and sca
 ## How hosts install it (document this in your README)
 
 ```bash
-pnpm add @acme/reviews-dashboard     # in apps/dashboard, then restart the dev server
+# From the project root
+(cd apps/dashboard && pnpm add @acme/reviews-dashboard)   # then restart the dev server
 spree add --gem spree_reviews        # backend half: adds the gem, runs its installer and migrations
 ```
+
+`spree add` needs a Docker project. For apps without Docker, document the steps in "Installing an extension gem" in `spree-extensions`.
 
 No host code edits. `spreeDashboardPlugin()` (from `@spree/dashboard/vite`) walks the host's `dependencies` + `devDependencies`, reads each manifest, and for every package with the marker:
 

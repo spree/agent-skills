@@ -30,6 +30,16 @@ spree migrate
 spree restart                           # Gemfile changes need a full restart (Ctrl+C `spree dev` if running)
 ```
 
+In an app without Docker, edit the `Gemfile` at the repo root and run:
+
+```bash
+spree exec bundle install
+spree generate spree_reviews:install
+spree task install:migrations && spree migrate
+```
+
+Then restart the app's server and job workers the way you normally start them; `spree restart` needs a Docker project.
+
 On a fresh `create-spree-app` project using the prebuilt image, run `spree eject` once so the container builds from your `server/` Gemfile.
 
 The install generator typically copies migrations (`db/migrate/<ts>_<name>.<engine_name>.rb`) and may add an initializer. If the extension has a dashboard plugin, also `pnpm add @scope/plugin` in `apps/dashboard/` — plugins are auto-discovered via the `spree.dashboard.plugin` marker in their `package.json`, no host code edit.
@@ -54,7 +64,7 @@ The `spree-starter` server Gemfile (what `create-spree-app` clones into `server/
 
 Not in the starter, installed with one command: `spree add klaviyo` (`spree_klaviyo`, from 6.1: sends customers, newsletter sign-ups and order events to Klaviyo; `spree_klaviyo` 1.x does not run on Spree 6) and `spree add avatax` (`spree_avalara`).
 
-`spree_paypal_checkout` ships with Spree at the same version from 6.0.3 and `spree_adyen` from 6.0.6; projects scaffolded from older templates add them with `spree add paypal` / `spree add adyen`, which pin the gem to the project's Spree version (upgrade Spree first on an older patch). The 0.x releases of both gems do not run on Spree 6. For any community gem from the Spree 4/5 era any community gem from the Spree 4/5 era (`spree_reviews`, `spree_avatax_official`, …), check the `spree_core` constraint first; most need porting (no `spree_admin`, no `Spree::Adjustment`, no state machines). Integrations catalog: `https://spreecommerce.org/docs/integrations`.
+`spree_paypal_checkout` ships with Spree at the same version from 6.0.3 and `spree_adyen` from 6.0.6; projects scaffolded from older templates add them with `spree add paypal` / `spree add adyen`, which pin the gem to the project's Spree version (upgrade Spree first on an older patch). The 0.x releases of both gems do not run on Spree 6. For any community gem from the Spree 4/5 era (`spree_reviews`, `spree_avatax_official`, …), check the `spree_core` constraint first; most need porting (no `spree_admin`, no `Spree::Adjustment`, no state machines). Integrations catalog: `https://spreecommerce.org/docs/integrations`.
 
 Multi-store *sharing* (one product/promotion/payment method across several stores) is not core — core records belong to one store. Use the `spree_multi_store` extension for that.
 

@@ -17,7 +17,7 @@ Spree 6.1 is out, and its guide asks you to be on 6.0 first. Land on 6.0 (keep t
 
 ## 1. Preconditions — do these before touching the Gemfile
 
-- [ ] **Be on 5.6.x, fully upgraded.** The 6.0 manifest assumes the 5.6 schema. Land on 5.6 first (`spree upgrade --to 5.6`). The 6.0 run also replays the 5.4→5.5 and 5.5→5.6 backfills, but that doesn't replace being on 5.6.
+- [ ] **Be on 5.6.x, fully upgraded.** The 6.0 manifest assumes the 5.6 schema. Land on 5.6 first (`spree upgrade --to 5.6`). In an app without Docker that command runs only the upgrade steps: set the Spree gems to `~> 5.6.0` in the `Gemfile`, then follow "Apps without Docker" in **spree-upgrade**, which updates the gems and migrates before the steps. The 6.0 run also replays the 5.4→5.5 and 5.5→5.6 backfills, but that doesn't replace being on 5.6.
 - [ ] **Rails 8.1.** `spree_core` 6.0 requires `rails >= 8.1, < 8.2`; Ruby ≥ 3.2. Do the Rails bump (and its own deprecations) as a separate commit if you can.
 - [ ] **Back up the database** and rehearse on a restored copy. Several backfills rewrite money, stock and customer rows; measure how long they take.
 - [ ] **Gemfile swaps:**
@@ -43,7 +43,7 @@ Spree 6.1 is out, and its guide asks you to be on 6.0 first. Land on 6.0 (keep t
     config.active_record.encryption[key] = value if value
   end
   ```
-  Keys only in credentials, without this, leave webhook secrets and gateway customer IDs plaintext (their `encrypts` checks `config.active_record.encryption`). Generate a separate set per environment (`spree encryption init` for dev `.env`, `spree encryption init --print` for production), set them on the host **before** deploying, back them up, never change them. Existing plaintext webhook secrets and gateway customer IDs become unreadable once encryption is on: deploy first with `config.active_record.encryption.support_unencrypted_data = true` and `extend_queries = true`, run `[Spree::WebhookEndpoint, Spree::GatewayCustomer, Spree::UserIdentity].each { |m| m.find_each(&:encrypt) }`, then remove both settings. See `spree-security`.
+  Keys only in credentials, without this, leave webhook secrets and gateway customer IDs plaintext (their `encrypts` checks `config.active_record.encryption`). Generate a separate set per environment (`spree encryption init` for dev `.env`, `spree encryption init --print` for production; without Docker, `spree exec bin/rails db:encryption:init` for both), set them on the host **before** deploying, back them up, never change them. Existing plaintext webhook secrets and gateway customer IDs become unreadable once encryption is on: deploy first with `config.active_record.encryption.support_unencrypted_data = true` and `extend_queries = true`, run `[Spree::WebhookEndpoint, Spree::GatewayCustomer, Spree::UserIdentity].each { |m| m.find_each(&:encrypt) }`, then remove both settings. See `spree-security`.
 - [ ] **Secret API keys minted with `settings`** lose `/admin_users`, `/invitations`, `/roles` — they now need `read_staff` / `write_staff`. Re-mint integration keys that manage staff.
 
 ## 2. Run the upgrade

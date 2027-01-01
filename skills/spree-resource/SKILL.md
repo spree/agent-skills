@@ -16,7 +16,7 @@ To add a model exposed through the v3 API, use the `spree:api_resource` generato
 - Route lines inside the `Spree::Core::Engine.add_routes` block of your app's `config/routes.rb`
 - The `read_<plural>` / `write_<plural>` permission scope (`Spree.permissions.register_scope` appended to `config/initializers/spree.rb`) and its role-editor label (`config/locales/spree_<plural>.en.yml`) — Admin surface only
 
-Prerequisite: run `spree eject` first. Generators execute inside the web container, and only the ejected dev compose bind-mounts `./server`, so generated files appear (and persist) on your host.
+Prerequisite in a Docker project: run `spree eject` first. Generators execute inside the web container, and only the ejected dev compose bind-mounts `./server`, so generated files appear (and persist) on your host.
 
 ## The one-command path
 
@@ -153,7 +153,7 @@ end
    ```
 
    Edit the list to drop columns clients shouldn't write — but the controllers are managed, so a re-run restores the template.
-6. **Run the specs** — `spree test spec/controllers/spree/api/v3/`. The specs use the `'API v3 Store guest'` / `'API v3 Admin authenticated'` shared contexts from `spree_api`'s testing support (see `spree-testing`).
+6. **Run the specs** — `spree test spec/controllers/spree/api/v3/` (without Docker: `spree exec bundle exec rspec spec/controllers/spree/api/v3/`). The specs use the `'API v3 Store guest'` / `'API v3 Admin authenticated'` shared contexts from `spree_api`'s testing support (see `spree-testing`).
 7. **Document it** — fill in the integration spec's descriptions, add specs for any custom member actions, then `spree task openapi:generate` and commit `openapi/admin.yaml` (next section).
 
 ## Adding a status

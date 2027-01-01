@@ -62,6 +62,7 @@ export SPREE_CLI_RUNNER=direct
 | In a Docker project | Without Docker |
 |---|---|
 | `spree migrate` | `spree task install:migrations && spree migrate` |
+| `spree dev` | Start the app's own server: `spree exec bin/dev` if the app has that file, otherwise `spree exec bin/rails server` |
 | `spree test spec/models/…` | `spree exec bundle exec rspec spec/models/…` |
 | `spree sample-data` | `spree task load_sample_data` |
 | `spree encryption init --print` | `spree exec bin/rails db:encryption:init` |
