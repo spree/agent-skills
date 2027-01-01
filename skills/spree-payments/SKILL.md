@@ -33,13 +33,13 @@ A payment is linked to its session by `payment.response_code == payment_session.
 | `void` | Voided |
 | `invalid` | Superseded by a newer checkout payment on the same cart (`has_invalid_status?` — `invalid?` is ActiveModel's). Payments on a placed or draft order never supersede each other, and one created with no amount defaults to what is left to pay |
 
-Capture events and refunds carry their own `status`: `requested`, `completed` or `failed` (`failure_reason` on a refund). Money sums count only `completed` captures and refunds; balance checks hold back every refund that has not failed. A gateway that confirms later answers `requested?` from capture, void or credit, then reports the outcome by webhook (`capture_succeeded`, `capture_failed`, `void_succeeded`, `void_failed`, `refund_succeeded`, `refund_failed`) through `Spree::Payments::HandleModificationWebhook`. From 6.1 each refund publishes `refund.completed` once when its money has gone back: from `Spree::Refunds::Create` when the gateway completes it at once, or from the webhook when the provider confirms a requested one. Never on a redelivered webhook, never for a failed refund. A 6.0 store upgrading to 6.0.6 runs `spree upgrade --step backfill_settlement_statuses` once.
+Capture events and refunds carry their own `status`: `requested`, `completed` or `failed` (`failure_reason` on a refund). Money sums count only `completed` captures and refunds; balance checks hold back every refund that has not failed. A gateway that confirms later answers `requested?` from capture, void or credit, then reports the outcome by webhook (`capture_succeeded`, `capture_failed`, `void_succeeded`, `void_failed`, `refund_succeeded`, `refund_failed`) through `Spree::Payments::HandleModificationWebhook`. From 6.1 each refund publishes `refund.completed` once when its money has gone back: from `Spree::Refunds::Create` when the gateway completes it at once, or from the webhook when the provider confirms a requested one. Never on a redelivered webhook, never for a failed refund.
 
 The order's `payment_status` (`none`, `authorized`, `partially_paid`, `paid`, `partially_refunded`, `refunded`, `overcharged`, `voided`) is derived by `Spree::Orders::UpdateStatuses` from payments and refunds (re-run on payment/refund/fulfillment events and by every placed-order money edit: fees, manual discounts, items) — never assign it. "Refunded" counts both ledgers: `Spree::Refund` rows **and** store credit issued as a refund (`order.store_credit_refunds`, `StoreCredit#refunded_order_id`), so an order refunded to store credit reads `partially_refunded` / `refunded`, not `paid`. `Spree::Order.refunded` / `.partially_refunded` scopes filter on this status.
 
 ## Capture timing
 
-`capture_method` is a store preference (`preferred_capture_method`, default `checkout`) that a payment method can override (`capture_method`, nil = inherit):
+`capture_method` is a store preference (`store.preferred_capture_method` in Ruby, default `checkout`) that a payment method can override (`capture_method`, nil = inherit):
 
 | Value | Behaviour |
 |---|---|
@@ -48,13 +48,13 @@ The order's `payment_status` (`none`, `authorized`, `partially_paid`, `paid`, `p
 | `manual` | Authorized at checkout (`pending`); staff capture when they choose |
 
 ```typescript
-await admin.store.update({ preferred_capture_method: 'on_dispatch' })
+await admin.store.update({ capture_method: 'on_dispatch' })
 await admin.paymentMethods.update('pm_xxx', { capture_method: 'manual' })  // null → inherit store
 await admin.orders.payments.capture('or_xxx', 'py_xxx')
 await admin.orders.payments.void('or_xxx', 'py_xxx')
 ```
 
-In Ruby: `payment_method.resolved_capture_method`, `Spree.payment_capture_workflow.call(payment:, amount: nil)` — **`amount` is in cents**; a smaller amount captures part and splits the remainder into a new pending payment. `Spree.payment_void_workflow.call(payment:)`.
+In Ruby: `payment_method.resolved_capture_method`, `Spree.payment_capture_workflow.call(payment:, amount: nil)` — **`amount` is a decimal in the currency's own units** (`BigDecimal('25')`; an Integer is read as hundredths, which is deprecated); a smaller amount captures part and splits the remainder into a new pending payment. `Spree.payment_void_workflow.call(payment:)`.
 
 ## Payment methods
 
@@ -65,7 +65,7 @@ In Ruby: `payment_method.resolved_capture_method`, `Spree.payment_capture_workfl
 | `active` | Inactive methods are hidden everywhere |
 | `storefront_visible` | `false` = staff-only (e.g. "Invoice" for admin-created orders). Replaces `display_on`. The Store API payment and payment-session endpoints accept only `active.storefront_visible` methods — a staff-only method's ID is a 404 there, not a loophole |
 | `capture_method` | Override, see above |
-| `preferences` | Gateway credentials — YAML in a plain text column, **not encrypted**; treat DB dumps as secret |
+| `preferences` | Gateway settings. Declare credentials as `:password`: they are kept in a separate `secret_preferences` column, encrypted when Active Record encryption keys are set. Any other type stays in plain text |
 | `rules` | Payment method rules (6.1, below). Returned only with `expand=rules` |
 
 Hooks to override on a subclass: `session_required?`, `setup_session_supported?`, `unattended_payments_supported?`, `source_required?`, `available_for_order?(order)`, `available_for_store?(store)`, `remove_payment_source(source)`, `payment_icon_name`. The Store API embeds `payment_methods` (with `session_required` and, from 6.1, `public_preferences`) in the cart response.
@@ -124,7 +124,7 @@ await client.carts.paymentSessions.complete(cart.id, session.id, { session_resul
 const result = await client.carts.complete(cart.id, opts)
 ```
 
-Session statuses: `pending`, `processing`, `completed`, `failed`, `canceled`, `expired` (no cancel endpoint — cancel/expire come from the provider or `expires_at`).
+Session statuses: `pending`, `processing`, `completed`, `failed`, `canceled`, `expired` (no cancel endpoint — cancel and expire come from the provider; nothing in Spree expires a session when `expires_at` passes).
 
 **On a signed-in customer's cart, send the customer's JWT** (6.1): `{ token: jwt }`, with or without `spreeToken`. Creating, reading, updating and completing a payment session with the cart token alone answers `401` `authentication_required`, because the session is opened against the customer's profile at the provider. A customer JWT lasts one hour by default, so refresh it before the payment step. A guest's cart is unchanged: its token is enough.
 
@@ -153,14 +153,15 @@ Staff can add a payment with one of the customer's saved cards to a draft or unp
 ```ruby
 # app/models/my_gateway.rb
 class MyGateway < Spree::PaymentMethod
-  preference :api_key, :string
-  preference :webhook_secret, :string
+  preference :api_key, :password
+  preference :webhook_secret, :password
 
   def session_required? = true
   def source_required? = false
   def payment_session_class = Spree::PaymentSessions::MyGateway   # STI < Spree::PaymentSession
 
-  # `order:` receives the Cart during checkout
+  # `order:` receives the Cart during checkout. From 6.1 a method whose unattended_payments_supported?
+  # is true must also accept save_for_unattended_payments: (true when staff may charge the card later)
   def create_payment_session(order:, amount: nil, external_data: {})
     total = amount.presence || order.total_minus_store_credits
     remote = client.create_session(amount_cents: Spree::Money.new(total, currency: order.currency).cents,
@@ -263,7 +264,7 @@ Hooks: `refunds.create.validate`, `.before_refund`, `.after_refund`. Publishes `
 | Expiry | Never; spent oldest-first (`Spree::StoreCredit.oldest_first`) | Per card `expires_at` |
 | Statuses | — | `active`, `partially_redeemed`, `redeemed`, `canceled` (+ expired by date) |
 
-Both pay via `Spree::PaymentMethod::StoreCredit` and reduce the amount due, not the order total. Both are **applied** before the customer picks a payment method, never chosen as one: the store-credit method is excluded from `cart.payment_methods`, and `POST /carts/:id/payments` with it answers `payment_method_unavailable`. Collect whatever `amount_due` is left with a real method. A cart uses a gift card **or** store credit, never both (each apply refuses while the other is on the cart). A gift card's payment covers `min(spendable balance, total)` and is resized on every totals recalculation as delivery, discounts or tax move; it's released when nothing is left to pay. Item changes still unapply both (see `spree-checkout`). Workflows: `Spree.gift_card_apply_workflow` / `gift_card_remove_workflow` / `gift_card_redeem_workflow` / `gift_card_cancel_workflow`; `Spree.store_credit_apply_service` / `store_credit_remove_service`. Cancelling a gift card is refused once it has been spent against. A gift card's `code` is a bearer credential: Admin API responses show it in full only to callers holding `read_gift_cards` (masked to the last four characters elsewhere, e.g. on orders), the webhook delivery log stores it as `[REDACTED]`, and company members see it masked on colleagues' orders. Setting `customer_id` on a gift card through the Admin API needs `read_customers` too (403 `required_permission` otherwise). `Spree::StoreCreditCategory` / `StoreCreditType` are deprecated shells.
+Both pay via `Spree::PaymentMethod::StoreCredit` and reduce the amount due, not the order total. Both are **applied** before the customer picks a payment method, never chosen as one: the store-credit method is excluded from `cart.payment_methods`, and `POST /carts/:id/payments` with it answers `payment_method_unavailable`. Collect whatever `amount_due` is left with a real method. A cart uses a gift card **or** store credit, never both (each apply refuses while the other is on the cart). A gift card's payment covers `min(spendable balance, total)` and is resized on every totals recalculation as delivery, discounts or tax move; it's released when nothing is left to pay. Item changes still remove store credit, while a gift card stays and is resized (see `spree-checkout`). Workflows: `Spree.gift_card_apply_workflow` / `gift_card_remove_workflow` / `gift_card_redeem_workflow` / `gift_card_cancel_workflow`; `Spree.store_credit_apply_service` / `store_credit_remove_service`. Cancelling a gift card is refused once it has been spent against. A gift card's `code` is a bearer credential: Admin API responses show it in full only to callers holding `read_gift_cards` (masked to the last four characters elsewhere, e.g. on orders), the webhook delivery log stores it as `[REDACTED]`, and company members see it masked on colleagues' orders. Setting `customer_id` on a gift card through the Admin API needs `read_customers` too (403 `required_permission` otherwise). `Spree::StoreCreditCategory` / `StoreCreditType` are deprecated shells.
 
 **Selling gift cards (6.1).** A product with `gift_card: true` sells gift cards: each variant is a denomination, and its price is the card's face value. Such a product skips inventory tracking, tax, promotions, manual discounts and price lists, uses the store's digital delivery profile, and cannot belong to a seller. A cart that holds one cannot be paid with a gift card or store credit. The shopper names who the card is for when adding it: `client.carts.items.create(cart.id, { variant_id, quantity: 1, recipient: { email, name, message, send_at } }, opts)` (`send_at` at most 90 days ahead; without a `recipient` the code goes to the order's email). `Spree::GiftCards::IssueFromOrder` issues one card per unit once the order is paid in full, and each card publishes `gift_card.issued`. Canceling the order with a refund cancels the cards nobody has spent from. A line that issued cards cannot be removed from the order.
 

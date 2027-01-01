@@ -27,7 +27,7 @@ A `Spree::Role` belongs to what it governs (`resource`: a `Spree::Store` for bac
 - Keys look like `read_<resource>` / `write_<resource>`. **`write_x` implies `read_x`** (`Spree.permissions.expand_keys`).
 - **Granting and removing roles are bounded the same way.** Only a holder of the `admin` role can grant or remove `admin`; everyone else can grant or remove only roles whose keys they hold themselves; and a store always keeps at least one admin (`403` "The store must keep at least one admin."). Assigning an empty role list is a removal too.
 - Every store has one protected `admin` role meaning "everything in this store". It can't be renamed, edited or deleted, and it ignores its `permissions` list (it gets `can :manage, :all`).
-- Role names are unique per owner, so two stores can both have "Manager".
+- Role names are unique per owner, so the store and a seller can both have "Manager".
 - A role with staff or pending invitations attached can't be deleted.
 - `mutable: false` makes a role read-only in the dashboard.
 
@@ -96,7 +96,7 @@ Spree.permissions.register_scope(:reviews, group: :catalog, resources: -> {
 
 Signature: `register_scope(name, group:, resources:, write: true, audiences: [:store], read_only_for: [])`.
 
-- `group` picks the section in the pickers: `:analytics`, `:orders`, `:catalog`, `:customers`, `:sellers`, `:loyalty`, `:marketing`, `:settings`, `:access`, or your own. Rows show in registration order.
+- `group` picks the section in the pickers: `:analytics`, `:orders`, `:catalog`, `:customers`, `:sellers`, `:loyalty`, `:marketing`, `:settings`, `:access`, or your own (`:company` holds company keys from 6.2). Rows show in registration order.
 - `resources` is a lambda returning CanCanCan subjects (classes or symbols). It resolves lazily, so load order doesn't matter.
 - `write: false` registers a read-only scope (only `read_<name>`).
 - `audiences` lists **every** audience whose roles may hold the keys. The default is `[:store]` (staff). `%i[store seller]` also opens it to marketplace seller roles. If you leave `:store` out, the scope disappears from the staff picker, from `read_all`/`write_all`, and from mintable secret keys.
@@ -116,11 +116,16 @@ module Spree
         class ReviewsController < ResourceController
           scoped_resource :reviews        # index/show → read_reviews; everything else → write_reviews
 
+          request_params :review do |body|   # what create/update accept, and the OpenAPI request type
+            body.attribute :rating, :integer
+            body.attribute :body, :string
+            body.attribute :status, :string
+          end
+
           protected
 
           def model_class = SpreeReviews::Review
           def serializer_class = SpreeReviews::Api::V3::Admin::ReviewSerializer
-          def resource_permitted_attributes = %i[rating body status]
         end
       end
     end
@@ -143,9 +148,9 @@ Every Admin API controller declares `scoped_resource :name`. Controllers that au
 3. **JWT staff:** the user's expanded role keys on the current store (`Spree::Ability#permission_keys`), or 403 with `"details": { "required_permission": "write_orders" }`. The `admin` role passes everything.
 4. Behind the gate, keys compile into CanCanCan rules for record-level checks. A 403 **without** `required_permission` means the user holds the key but a record-level rule refused the action.
 
-If a request carries both a JWT and a secret key, the JWT wins and the user's roles apply. A staff user with no role on the requested store is rejected even with a valid token.
+Send one credential, not both: a secret key on the request is checked against its scopes even when a JWT is present, and the JWT's user is then checked as well. A staff user with no role on the requested store is rejected even with a valid token.
 
-**Embedded data is gated too.** An endpoint is gated on its own key, but `?expand=` segments that pull in records of another kind are dropped unless the caller holds their read key (`orders`→`read_orders`, `payments`/`payment_splits`→`read_payments`, `customer(s)`→`read_customers`, `gift_card(s)`→`read_gift_cards`, `store_credit(s)`→`read_store_credits`), and gift card codes are masked for callers without `read_gift_cards`. In your own Admin controllers, use `holds_permission?('read_x')` (it mirrors the gate for both JWT staff and secret keys) before serializing data another permission guards.
+**Embedded data is gated too.** An endpoint is gated on its own key, but `?expand=` segments that pull in records of another kind are dropped unless the caller holds their read key (`orders`→`read_orders`, `payments`/`payment_splits`→`read_payments`, `customer(s)`→`read_customers`, `gift_card(s)`→`read_gift_cards`, `store_credit(s)`→`read_store_credits`, and from 6.2 also fulfillments, refunds, line items, promotions, sellers and payment methods under their own keys), and gift card codes are masked for callers without `read_gift_cards`. In your own Admin controllers, use `holds_permission?('read_x')` (it mirrors the gate for both JWT staff and secret keys) before serializing data another permission guards.
 
 `GET /api/v3/admin/me` returns `permission_keys` (flat list), which the dashboard uses for UI gating. **Hiding a button in the UI is not authorization.** The API gate is the only enforcement.
 
@@ -164,7 +169,7 @@ Permission keys answer "may this principal touch this kind of record" — nothin
 
 ## Storefront authorization (Store API)
 
-Customers never hold roles, and the Store API doesn't use CanCanCan. Catalog reads (products, categories, markets) need only the publishable key. Customer-owned resources are read through the store and the signed-in customer, and carts and orders also open to whoever holds the guest token (`X-Spree-Token`) until the customer claims them. Denials render as 403 `access_denied`.
+Customers never hold staff roles, and the Store API doesn't use CanCanCan. From 6.2 a company member has a company role (`Spree::CompanyRole`), whose keys come from the same catalog under the `:company` audience; check one with `storefront_access_policy.permitted?('write_company_carts', on: company)` (see `spree-b2b`). Catalog reads (products, categories, markets) need only the publishable key. Customer-owned resources are read through the store and the signed-in customer, and carts and orders also open to whoever holds the guest token (`X-Spree-Token`) until the customer claims them. Denials render as 403 `access_denied`.
 
 For a custom customer-owned resource, scope the query to the store and the customer:
 
@@ -238,7 +243,7 @@ class MyApp::Auth::ExternalJwtStrategy < Spree::Authentication::Strategies::Base
     )
     success(user)
   rescue JWT::DecodeError, KeyError
-    failure(Spree.t('api.unauthorized'))
+    failure(I18n.t('spree.api.unauthorized'))
   end
 
   private
@@ -284,9 +289,9 @@ Spree.admin_user_class = 'MyApp::StaffUser'
 - **`Spree::Role.find_or_create_by!(name: 'support')` fails** — roles belong to a resource (the store, or a seller). Create them through the owner: `store.roles.find_or_create_by!(name: 'support').update!(permissions: %w[read_orders read_customers])`.
 - `Spree.permissions.assign(...)` and permission-set classes (`Spree::PermissionSets::*`) no longer exist. `assign` raises `PermissionSetsRemovedError`. Coming from 5.x? See `spree-upgrade-5-to-6`.
 - New Admin controller returns 500 `MissingScopedResource`: declare `scoped_resource :x` or `skip_scope_check!`.
-- A staff member gets 403 with `required_permission` even though the role "looks right": check the role is on **this** store (the `X-Spree-Store-Id` / host) and the key is spelled exactly (`write_fulfillments`, not `write_shipments`).
+- A staff member gets 403 with `required_permission` even though the role "looks right": check the role is on **this** store (the `X-Spree-Store-Id` header; the request host is never consulted) and the key is spelled exactly (`write_fulfillments`, not `write_shipments`).
 - A secret key 403s on `/admin_users`: that endpoint needs `read_staff`, which is not part of `settings`.
-- A custom admin controller that uses `Spree::Order.find(params[:id])` instead of the store-scoped `scope` leaks data across stores regardless of keys.
+- A custom admin controller that uses `Spree::Order.find(params[:id])` instead of the store-scoped `scope` reaches records outside the caller's store or seller regardless of keys.
 - Staff password reset (`POST /api/v3/admin/auth/password_resets`) honors `redirect_url` only when it is on the dashboard's own origin (`Spree::Stores::DashboardUrl`) and the account is staff of that store; otherwise the email links to `<dashboard>/reset-password`. Allowed Origins don't widen this.
 - Admin/seller refresh cookies are `SameSite=None; Secure` over HTTPS. A cross-origin dashboard also needs its origin in Settings → Allowed Origins (see `spree-security`).
 

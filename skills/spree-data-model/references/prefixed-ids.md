@@ -75,6 +75,9 @@ Non-model tokens that look like prefixed IDs: API keys are `pk_…` (publishable
 | `dig_` | Spree::DigitalAsset |
 | `dl_` | Spree::DigitalLink |
 | `disc_` | Spree::Discount |
+| `etpl_` | Spree::EmailTemplate |
+| `etdr_` | Spree::EmailTemplateDraft |
+| `etrv_` | Spree::EmailTemplateRevision |
 | `exch_` | Spree::Exchange |
 | `eli_` | Spree::ExchangeLineItem |
 | `exp_` | Spree::Export |
@@ -91,9 +94,12 @@ Non-model tokens that look like prefixed IDs: API keys are `pk_…` (publishable
 | `int_` | Spree::Integration |
 | `inv_` | Spree::Invitation |
 | `li_` | Spree::LineItem |
+| `mtr_` | Spree::MaintenanceTaskRun |
 | `mkt_` | Spree::Market |
 | `media_` | Spree::Media |
 | `sub_` | Spree::NewsletterSubscriber |
+| `oauthtok_` | Spree::OauthAccessToken |
+| `oauthapp_` | Spree::OauthApplication |
 | `opt_` | Spree::OptionType |
 | `optval_` | Spree::OptionValue |
 | `or_` | Spree::Order |
@@ -112,9 +118,12 @@ Non-model tokens that look like prefixed IDs: API keys are `pk_…` (publishable
 | `pol_` | Spree::Policy |
 | `price_` | Spree::Price |
 | `pat_` | Spree::PriceAdjustmentTier |
+| `pricehist_` | Spree::PriceHistory |
 | `pl_` | Spree::PriceList |
 | `prule_` | Spree::PriceRule |
 | `prod_` | Spree::Product |
+| `pctg_` | Spree::ProductCategory |
+| `pcoll_` | Spree::ProductCollection |
 | `pp_` | Spree::ProductPublication |
 | `prodsub_` | Spree::ProductSubmission |
 | `pt_` | Spree::ProductType |
@@ -154,11 +163,13 @@ Non-model tokens that look like prefixed IDs: API keys are `pk_…` (publishable
 | `sup_` | Spree::Supplier |
 | `taxcat_` | Spree::TaxCategory |
 | `cert_` | Spree::TaxExemptionCertificate |
+| `txr_` | Spree::TaxExemptionReason |
 | `txi_` | Spree::TaxIdentifier |
 | `tl_` | Spree::TaxLine |
 | `tax_` | Spree::TaxRate |
 | `txrule_` | Spree::TaxonRule |
 | `txnmy_` | Spree::Taxonomy |
+| `upg_` | Spree::UpgradeRecord |
 | `uid_` | Spree::UserIdentity |
 | `variant_` | Spree::Variant |
 | `whd_` | Spree::WebhookDelivery |
@@ -185,5 +196,12 @@ Non-model tokens that look like prefixed IDs: API keys are `pk_…` (publishable
 | `ordchg_` | Spree::OrderChange |
 | `ordchga_` | Spree::OrderChangeAction |
 | `pmrule_` | Spree::PaymentMethodRule |
+
+## Added in Spree 6.2
+
+| Prefix | Model |
+|---|---|
+| `crole_` | Spree::CompanyRole |
+| `dff_` | Spree::DataFeedFile |
 
 From 6.1 a prefix is lowercase letters only: `has_prefix_id` raises at load time for one with an underscore or a digit.

@@ -69,6 +69,7 @@ Two kinds:
 | `return.refund_completed` | 6.1. A refunded return's refunds are settled and money went back, once per return: straight after `return.refunded` for store credit or a provider that refunds at once, otherwise when the provider has answered every refund. Not sent when nothing went back. **On 6.1 send your own "return refunded" email from this event, not from `return.refunded`** (6.0 has no such event: there `return.refunded` is the one). A provider can still fail or reverse a refund after confirming it: `refund.failed` then follows `refund.completed`, and nothing corrects an email already sent, so handle `refund.failed` for a refund you have announced |
 | `gift_card.issued` | 6.1. A gift card bought as a product was issued |
 | `customer.email_changed` | 6.1. Staff changed a customer's email; `metadata.previous_email` holds the old address. The customer is signed out everywhere |
+| `company.registered` / `.approved` / `.denied` / `.suspended` / `.closed` | 6.2. A company applied for an account, or staff changed its status |
 | `return.*`, `exchange.*`, `claim.*` | Post-purchase flows (`return.received`, `return.refunded`, …) |
 | `digital_link.downloaded` | Customer downloaded a digital asset |
 | `import.completed`, `import_row.failed` | Bulk imports |
@@ -101,7 +102,7 @@ end
 
 Subscribers are **not** auto-discovered. An unregistered subscriber is a silent no-op.
 
-Register the class constant. A class-name String (`'OrderPlacedSubscriber'`) is also accepted and resolved when subscribers are registered at boot, but through 6.0.0.beta4 a String only resolved in development and test. In production it crashed boot with `NoMethodError: undefined method 'subscription_patterns' for String`, a failure your specs can't catch.
+Register the class constant. A class-name String (`'OrderPlacedSubscriber'`) is also accepted and resolved when subscribers are registered at boot.
 
 ```ruby
 # app/subscribers/order_placed_subscriber.rb
@@ -234,8 +235,8 @@ endpoint.secret_key // 64-char hex — returned ONLY on create; store it now
 - Endpoint IDs are `whe_…`, deliveries `whd_…`.
 - `spree_api` config: `SPREE_WEBHOOKS_ENABLED` (global kill switch), `SPREE_WEBHOOKS_VERIFY_SSL` (default on outside development).
 - Password-reset events for admin and seller users are never delivered, even to `*` endpoints.
-- `customer.password_reset_requested` carries a live reset token, so it is in `Spree::WebhookEndpoint::CREDENTIAL_EVENTS`: it reaches **only endpoints that list it by name** — never `*`, an empty subscription list, or a pattern like `customer.*`. Creating an endpoint that names it, or changing the URL/subscriptions of one that does, needs `write_customers` on top of `write_webhooks` (403 otherwise).
-- Customer records publish `user.created` / `user.updated` / `user.deleted` (plus `customer.anonymized`, `customer.password_reset*`) — there is no `customer.created`.
+- `customer.password_reset_requested` carries a live reset token, so it reaches **only endpoints that list it by name** (from 6.2 `customer.email_confirmation_requested` works the same way) — never `*`, an empty subscription list, or a pattern like `customer.*`. Creating an endpoint that names it, or changing the URL/subscriptions of one that does, needs `write_customers` on top of `write_webhooks` (403 otherwise).
+- Customer records publish `user.created` / `user.updated` / `user.deleted` (plus `customer.anonymized`, `customer.password_reset*`, from 6.1 `customer.email_changed` and from 6.2 `customer.email_confirmed`) — there is no `customer.created`.
 
 ### Envelope + headers
 
@@ -320,7 +321,7 @@ export async function POST(request: Request) {
 - A non-2xx response, timeout or connection error marks the delivery failed (`response_code`, `response_body`, `error_type`, `request_errors`, `execution_time`) and `Spree::WebhookDeliveryJob` **retries it with backoff** (`retry_on …, wait: :polynomially_longer, attempts: 5`): 5 attempts in total over roughly six minutes, each overwriting the outcome on the **same** delivery record (the log shows the latest attempt). Retries stop as soon as the endpoint is switched off (by hand or by auto-disable); an exhausted retry is not re-raised into the queue backend. Every attempt carries the same event `id` — dedupe on it.
 - Resend manually once retries are exhausted: dashboard delivery log, `delivery.redeliver!`, `POST /api/v3/admin/webhook_endpoints/:id/deliveries/:id/redeliver`, or `admin.webhookEndpoints.deliveries.redeliver(whe, whd)`.
 - After **15 consecutive failed deliveries** (`Spree::WebhookEndpoint::AUTO_DISABLE_THRESHOLD`; counted per delivery record, not per retry attempt) the endpoint is disabled (`active: false`, `disabled_at` set) and staff get `Spree::WebhookMailer.endpoint_disabled`. Re-enable with `endpoint.enable!`, `PATCH …/webhook_endpoints/:id/enable`, or by setting `active: true` in the dashboard — all clear the disabled state.
-- **The delivery log is not the wire payload.** Credentials are redacted before `spree_webhook_deliveries.payload` is written and re-attached only in memory at send time (`Spree::WebhookPayloadRedaction`): `token` (guest cart token), `reset_token`, `unsubscribe_token`, `verification_token`, `download_url`, payment-session client secrets, and a gift card's `code`. Receivers get the real values (automatic retries included); the log and Admin API show `[REDACTED]`. A manual redelivery resends the stored payload, so those fields arrive as `[REDACTED]` — don't rely on redelivering password-reset or payment-session events.
+- **The delivery log is not the wire payload.** Credentials are redacted before `spree_webhook_deliveries.payload` is written and re-attached only in memory at send time (`Spree::WebhookPayloadRedaction`): `token` (guest cart token), `reset_token`, `unsubscribe_token`, `verification_token`, `confirmation_token`, `download_url`, payment-session client secrets, and a gift card's `code`. Receivers get the real values (automatic retries included); the log and Admin API show `[REDACTED]`. A manual redelivery resends the stored payload, so those fields arrive as `[REDACTED]` — don't rely on redelivering password-reset or payment-session events.
 - The Admin API returns a delivery's `payload` only when the caller can read the record the event is about (`delivery.payload_permission_key`, e.g. `read_orders` for `order.*`, `read_customers` for `customer.*`/`user.*` and any unmapped subject); otherwise `payload` is `null` and only status/response are shown.
 - If you need guaranteed delivery, make the receiver fast (ack 2xx, then queue) and reconcile periodically via the Admin API.
 
@@ -350,7 +351,7 @@ class OrderAuditSubscriber < Spree::Subscriber
   LEGACY_ALIASES = %w[order.completed order.shipped].freeze
 
   def handle(event)
-    return if LEGACY_ALIASES.include?(event.name)        # 6.0 dual-emitted old names
+    return if LEGACY_ALIASES.include?(event.name)        # old names, sent until 6.5
     AuditEntry.create_or_find_by!(event_id: event.id) do |e|
       e.name = event.name
       e.resource_id = event.payload['id']
@@ -393,7 +394,7 @@ end
 
 - Events: `node_modules/@spree/docs/dist/developer/core-concepts/events.md`
 - Webhooks overview: `node_modules/@spree/docs/dist/developer/core-concepts/webhooks.md`
-- `@spree/docs` 6.1.0 and older ship the webhook reference as one file, `api-reference/webhooks-events.md`; newer releases split it into the `api-reference/webhooks/` pages below. Use whichever exists in `node_modules`, or the online docs.
+- Older `@spree/docs` releases ship the webhook reference as one file, `api-reference/webhooks-events.md`; newer releases split it into the `api-reference/webhooks/` pages below. Use whichever exists in `node_modules`, or the online docs.
 - Receiving webhooks (API reference): `node_modules/@spree/docs/dist/api-reference/webhooks/` — `endpoints.md`, `verify-signatures.md` (TypeScript, Next.js, Express, Hono, Python, PHP, Go), `typescript.md` (typed events, Zod, custom events), `handling-events.md` (duplicates, ordering, reconciliation), `deliveries.md` (retries, log, testing)
 - Every event + payload, each with a typed SDK example: `node_modules/@spree/docs/dist/api-reference/webhooks/overview.md` and the area pages `orders.md`, `payments.md`, `fulfillment-returns.md`, `catalog.md`, `inventory.md`, `customers.md`, `store.md` (https://spreecommerce.org/docs/api-reference/webhooks/overview)
 - Source: `Spree::Subscriber`, `Spree::Publishable`, `Spree::Events`, `Spree::WebhookEndpoint`, `Spree::WebhookDelivery`, `Spree::Webhooks::DeliverWebhook`, `Spree::WebhookEventSubscriber`

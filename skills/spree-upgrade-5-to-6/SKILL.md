@@ -72,44 +72,58 @@ From `spree_core/lib/spree/upgrades/5_6_to_6_0/manifest.yml`. All idempotent; re
 | # | Step id | What it does |
 |---|---|---|
 | 1 | `consolidate_metadata` | Safety net: merges any leftover `public_metadata`/`private_metadata` pairs into the single `metadata` column |
-| 2 | `migrate_media_class_names` | Rewrites stored `Spree::Asset`/`Spree::Image` class names to `Spree::Media` |
-| 3 | `migrate_master_images_to_product_media` | Moves variant-pinned images onto the product gallery (enqueues jobs — let them drain) |
-| 4 | `backfill_media_store_ids` | Gives every media row a `store_id` |
-| 5 | `remove_master_variant` | Backfills `default_variant_id`, retires master variants |
-| 6 | `migrate_taxons_to_categories_and_collections` | Automatic taxons → `Spree::Collection`; the rest stay `Spree::Category`; rewrites `Spree::Taxon*` strings |
-| 7 | `backfill_library_media_placements` | Puts category/collection images into the media library |
-| 8 | `migrate_users_to_customers` | `spree_users` → `spree_customers`, repoints `user_type` columns (see Devise pepper precondition) |
-| 9 | `migrate_rich_text_to_columns` | Action Text bodies → text columns, sanitized |
-| 10 | `migrate_shipping_to_delivery` | Shipment → fulfillment strings/statuses, fulfillment providers, `display_on` → `storefront_visible` |
-| 11 | `migrate_delivery_profiles` | Shipping categories → store-owned delivery profiles |
-| 12 | `migrate_fulfillment_statuses` | Remaps to `unfulfilled` / `fulfilled` / `delivered` |
-| 13 | `migrate_deliveries` | Tracking numbers → `spree_deliveries` rows |
-| 14 | `migrate_zones_to_delivery_zones` | Delivery-referenced zones → `Spree::DeliveryZone` |
-| 15 | `migrate_country_state_codes` | Fills ISO `country_code`/`state_code` columns (countries/states are reference data now) |
-| 16 | `migrate_promotion_option_value_rules` | Option-value promo rules → stable option value ids |
-| 17 | `migrate_adjustments_to_typed_rows` | `spree_adjustments` → `TaxLine` / `Discount` / `Fee`; flags non-reconciling orders |
-| 18 | `backfill_reason_store_ids` | Store-owns return/refund reasons |
-| 19 | `migrate_returns` | ReturnAuthorization → `Spree::Return` / `Spree::Exchange` (aborts on failed rows; `SKIP_FAILED_ROWS=true`) |
-| 20 | `migrate_stock_movements_to_typed_rows` | Types stock movements; re-allocates open fulfillments (stock now leaves at dispatch) |
-| 21 | `backfill_delivery_and_stock_store_ids` | Store-owns delivery methods and stock locations |
-| 22 | `migrate_tax_zones` | Tax rate zones → country/state on the rate |
-| 23 | `backfill_tax_store_ids` | Store-owns tax rates/categories |
-| 24 | `backfill_order_coupon_codes` | Fills the new `spree_orders.coupon_code` on historical placed orders |
-| 25 | `backfill_order_markets` | Assigns default market to orders |
-| 26 | `migrate_incomplete_orders_to_carts` | Incomplete orders → `Spree::Cart` (same token) |
-| 27 | `migrate_calculator_bounds_to_delivery_method_rules` | FlatRate min/max bounds → `DeliveryMethodRule` |
-| 28 | `store_settings_backfill_from_config` | Copies moved `Spree::Config` settings onto every store |
-| 29 | `migrate_capture_methods` | `auto_capture` → `capture_method` on payment methods |
-| 30 | `product_types_backfill` | Store-owns product types |
-| 31 | `search_reindex` | Rebuilds indexing search providers (Meilisearch); no-op for the DB provider |
-| 32 | `fold_store_credit_categories` | Store credit category → memo |
-| 33 | `migrate_stripe_webhook_keys` | *(optional, `spree_stripe` only)* webhook secrets onto the gateway |
-| 34 | `backfill_import_export_tenancy` | Gives imports a `store_id` (+ `seller_id`) |
-| 35 | `backfill_custom_field_definition_stores` | Store-owns custom field definitions |
-| 36 | `package_types` | Store default box → package type row |
-| 37 | `migrate_external_receives_to_purchase_orders` | 5.x supplier receives → purchase orders; gives transfers a store/status |
-| 38 | `backfill_actor_types` | Fills the new actor `*_type` columns (canceler, approver, created_by, …) with the admin user class; until it runs, old rows resolve with a deprecation warning |
-| 39 | `recount_stock_levels` | Fills `reserved_count` / `incoming_count` |
+| 2 | `preferences_json` | Safety net: converts preferences still stored as YAML to JSON |
+| 3 | `migrate_media_class_names` | Rewrites stored `Spree::Asset`/`Spree::Image` class names to `Spree::Media` |
+| 4 | `migrate_master_images_to_product_media` | Moves variant-pinned images onto the product gallery (enqueues jobs — let them drain) |
+| 5 | `backfill_media_store_ids` | Gives every media row a `store_id` |
+| 6 | `remove_master_variant` | Backfills `default_variant_id`, retires master variants |
+| 7 | `migrate_taxons_to_categories_and_collections` | Automatic taxons → `Spree::Collection`; the rest stay `Spree::Category`; rewrites `Spree::Taxon*` strings |
+| 8 | `backfill_library_media_placements` | Puts category/collection images into the media library |
+| 9 | `migrate_users_to_customers` | `spree_users` → `spree_customers`, repoints `user_type` columns (see Devise pepper precondition) |
+| 10 | `report_staff_without_role` | Lists staff left without a role, for you to invite again. Changes nothing |
+| 11 | `migrate_rich_text_to_columns` | Action Text bodies → text columns, sanitized |
+| 12 | `migrate_shipping_to_delivery` | Shipment → fulfillment strings/statuses, fulfillment providers, `display_on` → `storefront_visible` |
+| 13 | `migrate_delivery_profiles` | Shipping categories → store-owned delivery profiles |
+| 14 | `migrate_fulfillment_statuses` | Remaps to `unfulfilled` / `fulfilled` / `delivered` |
+| 15 | `migrate_deliveries` | Tracking numbers → `spree_deliveries` rows |
+| 16 | `migrate_zones_to_delivery_zones` | Delivery-referenced zones → `Spree::DeliveryZone` |
+| 17 | `migrate_country_state_codes` | Fills ISO `country_code`/`state_code` columns (countries/states are reference data now) |
+| 18 | `migrate_checkout_zones` | Checkout zones → markets, for stores that have no market |
+| 19 | `migrate_promotion_option_value_rules` | Option-value promo rules → stable option value ids |
+| 20 | `migrate_adjustments_to_typed_rows` | `spree_adjustments` → `TaxLine` / `Discount` / `Fee`; flags non-reconciling orders |
+| 21 | `backfill_reason_store_ids` | Store-owns return/refund reasons |
+| 22 | `migrate_returns` | ReturnAuthorization → `Spree::Return` / `Spree::Exchange` (aborts on failed rows; `SKIP_FAILED_ROWS=true`) |
+| 23 | `migrate_stock_movements_to_typed_rows` | Types stock movements; re-allocates open fulfillments (stock now leaves at dispatch) |
+| 24 | `backfill_delivery_and_stock_store_ids` | Store-owns delivery methods and stock locations |
+| 25 | `migrate_tax_zones` | Tax rate zones → country/state on the rate |
+| 26 | `backfill_tax_store_ids` | Store-owns tax rates/categories |
+| 27 | `backfill_market_tax_inclusive` | Sets whether each market's prices include tax from its old rates; names mixed markets for you to set by hand |
+| 28 | `backfill_order_coupon_codes` | Fills the new `spree_orders.coupon_code` on historical placed orders |
+| 29 | `backfill_order_markets` | Assigns default market to orders |
+| 30 | `migrate_incomplete_orders_to_carts` | Incomplete orders → `Spree::Cart` (same token) |
+| 31 | `migrate_calculator_bounds_to_delivery_method_rules` | FlatRate min/max bounds → `DeliveryMethodRule` |
+| 32 | `store_settings_backfill_from_config` | Copies moved `Spree::Config` settings onto every store |
+| 33 | `migrate_capture_methods` | `auto_capture` → `capture_method` on payment methods |
+| 34 | `store_regional_settings` | Store time zones → IANA names, admin languages → locale codes |
+| 35 | `product_types_backfill` | Store-owns product types |
+| 36 | `search_reindex` | Rebuilds indexing search providers (Meilisearch); no-op for the DB provider |
+| 37 | `fold_store_credit_categories` | Store credit category → memo |
+| 38 | `migrate_stripe_webhook_keys` | *(optional, `spree_stripe` only)* webhook secrets onto the gateway |
+| 39 | `migrate_paypal_payments` | *(optional, `spree_paypal_checkout` only)* gives older payments their PayPal order id |
+| 40 | `register_paypal_webhooks` | *(optional, `spree_paypal_checkout` only)* registers each method's webhook; until then deliveries are rejected |
+| 41 | `backfill_settlement_statuses` | Marks existing captures and refunds as completed |
+| 42 | `migrate_adyen_payments` | *(optional, `spree_adyen` only)* gives older payments their PSP reference |
+| 43 | `configure_adyen_gateways` | *(optional, `spree_adyen` only)* sets each method's keys and webhook |
+| 44 | `backfill_import_export_tenancy` | Gives imports a `store_id` (+ `seller_id`) |
+| 45 | `backfill_custom_field_definition_stores` | Store-owns custom field definitions |
+| 46 | `package_types` | Store default box → package type row |
+| 47 | `tax_exemption_reasons` | Gives every store the default tax exemption reasons |
+| 48 | `migrate_external_receives_to_purchase_orders` | 5.x supplier receives → purchase orders; gives transfers a store/status |
+| 49 | `backfill_actor_types` | Fills the new actor `*_type` columns (canceler, approver, created_by, …) with the admin user class; until it runs, old rows resolve with a deprecation warning |
+| 50 | `recount_stock_levels` | Fills `reserved_count` / `incoming_count` |
+| 51 | `encrypt_secret_preferences` | Encrypts gateway and integration secrets; skipped until encryption keys are set, then run it again |
+| 52 | `assign_upload_stores` | Records which store owns each uploaded file |
+| 53 | `backfill_tagging_tenants` | Stamps the store on tags saved without one |
 
 Always trust `spree upgrade --plan` (run after the gem bump) over this table — the gem you install is the source of truth.
 

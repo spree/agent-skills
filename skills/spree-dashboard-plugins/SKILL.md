@@ -15,11 +15,11 @@ The dashboard packages (`@spree/dashboard-*`, `@spree/admin-sdk`) carry the Spre
 
 ```bash
 npx @spree/cli plugin new reviews \
-  --npm-scope @acme --ruby-name spree_reviews --module-name Reviews \
+  --npm-scope @acme --backend-name spree_reviews --module-name Reviews \
   --author "Ada Lovelace" --author-email ada@example.com --license MIT
 # -y / --yes     accept defaults for anything not passed (author/email from git config)
 # --no-install   skip pnpm install        --force   overwrite a non-empty directory
-# --no-dashboard / --no-engine  reserved for when engine scaffolding lands (--no-dashboard leaves nothing to scaffold today)
+# --no-dashboard / --no-backend  reserved for when backend scaffolding lands (--no-dashboard leaves nothing to scaffold today)
 ```
 
 Licenses: MIT (default), Apache-2.0, BSD-3-Clause. Generated layout:
@@ -120,7 +120,7 @@ export const Route = createFileRoute('/_authenticated/$storeId/reviews/$reviewId
 ```
 
 - **peerDependencies, not dependencies,** for React, the dashboard packages, TanStack, i18next, lucide. Registries are module singletons: a second copy of `@spree/dashboard-core` means your registrations land in a registry the host never reads (plugin "does nothing"). `dependencies` is only for small utilities the host doesn't have. Never add `@base-ui/react` (or another `@spree/dashboard-ui` dependency) at your own version. The host pins them exactly, and a second Base UI can break the build. Import from the dashboard packages' entry points only: a deep file import makes Vite skip converting a CommonJS dependency in installed apps, and the dashboard dies before rendering.
-- Use ranges. `spree plugin new` scaffolds a caret range over the major of the `@spree/admin-sdk` / `@spree/dashboard-core` / `@spree/dashboard-ui` versions released alongside your `@spree/cli` (`^6.0.0-0`). That accepts every stable Spree 6.x release and the `6.0.0` prereleases. npm never matches a prerelease of a later version, such as `6.1.0-beta.1`, so to support one add it to the range: `^6.0.0-0 || ^6.1.0-0`. A plugin scaffolded before Spree 6.0 has `^1.0.0-beta.x` peers, which the Spree 6 dashboard (`6.0.0` and later) does not satisfy: change them to `^6.0.0`.
+- Use ranges. `spree plugin new` scaffolds a caret range over the major of the `@spree/admin-sdk` / `@spree/dashboard-core` / `@spree/dashboard-ui` versions released alongside your `@spree/cli` (`^6.0.0-0`), which accepts every stable Spree 6.x release. A plugin whose peers still say `^1.0.0` does not accept the Spree 6 dashboard: change them to `^6.0.0`.
 - **`sideEffects`** must list the entry files — otherwise a bundler may tree-shake `import '@acme/reviews-dashboard'` away. The scaffold lists `./src/index.tsx`; add the `dist/` entries if you ship prebuilt JS.
 - **The marker** `spree.dashboard.plugin: true` is what auto-discovery and Tailwind scanning look for. Without it hosts won't activate the plugin and its classes won't compile.
 - Scaffold is `"private": true` — flip it (and drop any `publishConfig.access: restricted`) before publishing.
@@ -175,7 +175,7 @@ A whitelisted or discovered plugin that can't be resolved shows a Vite error ove
 
 Most plugins need endpoints. Build a normal Spree extension gem (see `spree-extensions`; `gem install spree_extension -v '>= 2.0' && spree-extension create reviews` — 1.x generates a Spree 5 scaffold). Register its scope, hooks and subscribers in the gem's `config/initializers/spree.rb`:
 
-- Model + migration (`Spree.base_class`, `has_prefix_id`, no FKs), Admin API controller under `Spree::Api::V3::Admin` with `scoped_resource :reviews`, serializer, routes via `Spree::Core::Engine.add_routes { namespace :api … namespace :v3 … namespace :admin { resources :reviews } }` — consider an extension namespace (`/api/v3/admin/acme/…`) so a future core resource can't collide.
+- Model + migration (`Spree.base_class`, `has_prefix_id`), Admin API controller under `Spree::Api::V3::Admin` with `scoped_resource :reviews`, serializer, routes via `Spree::Core::Engine.add_routes { namespace :api … namespace :v3 … namespace :admin { resources :reviews } }` — consider an extension namespace (`/api/v3/admin/acme/…`) so a future core resource can't collide.
 - Permissions so roles can be granted it and `permissions.can('read', 'Spree::Review')` resolves in the dashboard: `Spree.permissions.register_scope(:reviews, group: :catalog, resources: -> { [Spree::Review] })`, plus `spree.permissions_catalog.resources.reviews.label` in the gem's locale.
 - New columns on core models: `Spree::Product.additional_permitted_attributes += [:reviews_enabled]` + a serializer swap.
 - Type names: if the gem registers a promotion rule/action, calculator, price rule, delivery method rule, commission rule, seller requirement, integration or permission, ship `admin.types.<family>.<code>.{name,description}` in the npm package's locales.
@@ -184,7 +184,7 @@ Most plugins need endpoints. Build a normal Spree extension gem (see `spree-exte
 ## Publishing & versioning
 
 ```bash
-pnpm build && pnpm publish --access public        # or --tag next for pre-1.0 lines
+pnpm build && pnpm publish --access public        # or --tag next for a prerelease
 ```
 
 - Channels: public npm, private npm, GitHub Packages (`@acme:registry=https://npm.pkg.github.com` in `.npmrc`), or `pnpm add github:acme/reviews#main` while iterating.

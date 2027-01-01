@@ -55,21 +55,22 @@ A project's `server/Dockerfile` is a few lines on top of `ghcr.io/spree/spree-ba
 
 ## Environment variables
 
-Strictly required: `DATABASE_URL`, `SECRET_KEY_BASE`. Practically required: `RAILS_HOST` and the three Active Record encryption keys. Full table: [references/environment-variables.md](references/environment-variables.md).
+Strictly required: `DATABASE_URL`, `SECRET_KEY_BASE`. Practically required: `SPREE_HOST` and the three Active Record encryption keys. Full table: [references/environment-variables.md](references/environment-variables.md).
 
 | Variable | Why it matters |
 |---|---|
 | `DATABASE_URL` | `postgres://…`, `mysql2://…`, or `sqlite3:db/production.sqlite3` |
 | `SECRET_KEY_BASE` | `openssl rand -hex 64`. Keep stable — sessions, cookies, JWT fallback and secret-API-key digests depend on it |
 | `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | Encrypt webhook signing secrets, gateway customer IDs and OAuth identity tokens at rest. Unset → plaintext + a boot warning. Generate with `spree encryption init --print` (without Docker: `spree exec bin/rails db:encryption:init`); a separate set per environment, backed up; **never change them once data is encrypted**. Workers need the same values as web. See `spree-security` |
-| `RAILS_HOST` | Public host (no protocol) for email links, webhook payloads, and attachment URLs in API responses. Unset → URLs point at `localhost`. On Render, falls back to `RENDER_EXTERNAL_HOSTNAME` |
+| `SPREE_HOST` | Public host (no protocol; formerly `RAILS_HOST`, which still works) for email links, webhook payloads, attachment URLs in API responses, and the address AI assistants sign in at. Unset → URLs point at `localhost`. On Render, falls back to `RENDER_EXTERNAL_HOSTNAME` |
 | `CDN_HOST` | Optional separate host for assets and images (sets `config.asset_host` and `Spree.cdn_host`) |
 | `SOLID_QUEUE_IN_PUMA` | `true` (default) runs jobs in the web process; `false` when a `bin/jobs` worker runs |
 | `JOB_THREADS` / `JOB_CONCURRENCY` | Worker threads (default 3) / worker processes (default 1) |
+| `JOB_IMAGE_THREADS` | Threads of the separate image-resizing pool (default 1). Each resize can hold hundreds of MB; on a dedicated worker use its CPU count and `VIPS_CONCURRENCY=1` |
 | `SPREE_IMPORT_JOB_CONCURRENCY` | Cap on concurrent CSV import group jobs (default 75% of `JOB_THREADS`, min 1; `0` = no cap) |
 | `MISSION_CONTROL_USER` / `MISSION_CONTROL_PASSWORD` | HTTP Basic auth for `/jobs`. Unset in production → dashboard locked |
-| `SMTP_HOST` (+ `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`) | Without `SMTP_HOST`, production sends no email. Any SMTP provider works, with nothing to install. STARTTLS is always attempted, so use port 587, not an implicit-TLS 465. Auth is `plain`, sent only when `SMTP_USERNAME` is set. Merchants override From/Reply-To per store in Settings → Emails |
-| `AWS_*` or `CLOUDFLARE_*` | Object storage for uploads — required on ephemeral filesystems |
+| `SMTP_HOST` (+ `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`) | Without `SMTP_HOST`, production sends no email. Any SMTP provider works, with nothing to install. Port 587 (default) upgrades with STARTTLS; 465 and 2465 use TLS from the start. Auth is `plain`, sent only when `SMTP_USERNAME` is set. Merchants override From/Reply-To per store in Settings → Emails |
+| `AWS_*`, `CLOUDFLARE_*`, `OVH_*`, `DO_SPACES_*` or `S3_*` | Object storage for uploads — required on ephemeral filesystems |
 | `RAILS_FORCE_SSL` / `RAILS_ASSUME_SSL` | Both default `true` (behind a TLS-terminating proxy). Set both `false` only when there is no TLS anywhere |
 | `SENTRY_DSN`, `OTEL_*`, `MEILISEARCH_URL` | Optional integrations (below) |
 
@@ -78,7 +79,7 @@ Puma: `PORT` (3000), `RAILS_MAX_THREADS` (3), `WEB_CONCURRENCY` (1; `auto` = one
 ## Database
 
 - **PostgreSQL** recommended; **MySQL/MariaDB** and **SQLite** are supported in production too (SQLite: single host only, small stores).
-- Pool size must cover web threads **plus** in-process job threads: the template's `database.yml` uses `RAILS_MAX_THREADS + JOB_THREADS + 3`. If you hand-roll `database.yml`, keep that formula or jobs in Puma will exhaust the pool.
+- Pool size must cover web threads **plus** in-process job threads: the template's `database.yml` uses `RAILS_MAX_THREADS + JOB_THREADS + JOB_IMAGE_THREADS + 3`. If you hand-roll `database.yml`, keep that formula or jobs in Puma will exhaust the pool.
 - Solid Queue, Solid Cache and Solid Cable tables live in the same database — back it up as one unit.
 
 ## Migrations, seeds, and upgrades
@@ -108,7 +109,7 @@ Every other command needs the project's source, so it stops and tells you to run
 ## Background jobs (Solid Queue)
 
 - `config/puma.rb` loads `plugin :solid_queue` when `SOLID_QUEUE_IN_PUMA` is `true`.
-- `config/queue.yml` defines worker queues in polling order (checkout-critical first, bulk catalog next, Active Storage housekeeping last) with a trailing `"*"` so any unlisted queue still runs.
+- `config/queue.yml` defines worker queues in polling order (checkout-critical first, bulk catalog next, Active Storage housekeeping last) and a second worker for image resizing and analysis. It has no `"*"` catch-all: a queue you add must be listed, or its jobs never run.
 - Spree jobs pick their queue from `Spree.queues.<name>` (every entry defaults to `:default`); the template's `config/initializers/spree.rb` maps them to `spree_*` names. See `spree-performance` for tuning.
 - `config/recurring.yml` is Solid Queue's cron. The template schedules (production only):
   - `Spree::StockReservations::ExpireJob` — every minute (releases expired checkout holds)
@@ -118,13 +119,15 @@ Every other command needs the project's source, so it stops and tells you to run
   - `Spree::Collections::RegenerateTimeBasedJob` — hourly (automatic collections with time-based rules)
   - `Spree::Collections::RegenerateAllJob` — daily (from 6.1; rebuilds the rule-based membership of every collection, as a safety net)
   - `Spree::Integrations::PurgeLogsJob` — daily (from 6.1; deletes integration call logs older than `Spree::Config.integration_log_retention_days`, 30 by default)
+  - `Spree::DataFeeds::RegenerateAllJob` — every 4 hours (from 6.2; regenerates every active product feed)
+  - `Spree::Oauth::PurgeUnusedClientsJob` — daily (from 6.2; deletes AI assistants nobody approved)
   - `spree:price_history:prune` task (via a `command:` entry) — daily (EU Omnibus retention, per store)
   - `Spree::SellerPayouts::SweepDueJob` — daily (marketplace payouts; run it daily regardless of seller payout intervals — due-ness is decided per seller)
   - `Spree::SellerTransfers::ExecutePendingDueJob` — hourly (retries refused seller transfers)
   - Solid Queue finished-job and Solid Cable message cleanup — hourly
 
   The marketplace jobs are no-ops on a store without sellers — keep them. If your project lacks an entry, run `spree task install:recurring_jobs` in development, then review and commit the file. It only adds, at the end of the `production:` section, and a job left in the file as a comment stays out. From 6.1 `spree upgrade` runs it as its last step. On a deployed server it changes nothing and fails while the schedule file lacks a job; on an app without Solid Queue and with no schedule file it can read, it prints the list and passes.
-- Split mode: add a service running `bin/jobs` with the same env (`DATABASE_URL`, `SECRET_KEY_BASE`, `RAILS_HOST`), raise `JOB_THREADS` there, scale with `JOB_CONCURRENCY` or more replicas, and set `SOLID_QUEUE_IN_PUMA=false` on web. On a split deployment set `SPREE_IMPORT_JOB_CONCURRENCY` explicitly on **web** — the cap is computed by the process that enqueues the import.
+- Split mode: add a service running `bin/jobs` with the same env (`DATABASE_URL`, `SECRET_KEY_BASE`, the encryption keys, `SPREE_HOST`), raise `JOB_THREADS` there, scale with `JOB_CONCURRENCY` or more replicas, and set `SOLID_QUEUE_IN_PUMA=false` on web. On a split deployment set `SPREE_IMPORT_JOB_CONCURRENCY` explicitly on **web** — the cap is computed by the process that enqueues the import.
 
 ### Mission Control (`/jobs`)
 
@@ -141,7 +144,7 @@ gem "sidekiq-cron"        # replaces config/recurring.yml
 config.active_job.queue_adapter = :sidekiq
 ```
 
-- `config/sidekiq.yml` must list **every** queue you assigned via `Spree.queues` plus `default`, `mailers`, and the `active_storage_*` queues — Sidekiq has no `"*"` catch-all, so an unlisted queue never runs.
+- `config/sidekiq.yml` must list **every** queue you assigned via `Spree.queues` plus `default`, `mailers`, and the `active_storage_*` queues — an unlisted queue never runs.
 - Move `recurring.yml` schedules to `config/schedule.yml` (sidekiq-cron). `spree task install:recurring_jobs` never writes to that file: it prints the missing Spree jobs with their cron lines for you to add. sidekiq-cron schedules jobs, not commands, so wrap the `spree:price_history:prune` task in a small job (`Rails.application.load_tasks` unless defined, then `Rake::Task[...].tap(&:reenable).invoke`).
 - Mount `Sidekiq::Web` behind auth instead of Mission Control; run `bundle exec sidekiq` as its own service with `RAILS_MAX_THREADS >= SIDEKIQ_CONCURRENCY`; drop `SOLID_QUEUE_IN_PUMA`.
 
@@ -157,18 +160,16 @@ Solid Cache (`config.cache_store = :solid_cache_store`) is the default — nothi
 
 ## File storage and CDN
 
-- Uploads go through Active Storage. Local disk is the default and is lost on ephemeral platforms (Render, Heroku, Fargate, most K8s). Set `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` (+ `AWS_REGION`, `AWS_BUCKET`) or `CLOUDFLARE_ENDPOINT` + `CLOUDFLARE_ACCESS_KEY_ID`/`CLOUDFLARE_SECRET_ACCESS_KEY` (+ `CLOUDFLARE_BUCKET`); the template auto-detects the service. Other backends: standard `config/storage.yml`.
+- Uploads go through Active Storage. Local disk is the default and is lost on ephemeral platforms (Render, Heroku, Fargate, most K8s). Set `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` (+ `AWS_REGION`, `AWS_BUCKET`) or `CLOUDFLARE_ENDPOINT` + `CLOUDFLARE_ACCESS_KEY_ID`/`CLOUDFLARE_SECRET_ACCESS_KEY` (+ `CLOUDFLARE_BUCKET`); the template auto-detects the service. It also reads credentials for OVHcloud (`OVH_*`), DigitalOcean Spaces (`DO_SPACES_*`) and any S3-compatible service (`S3_*`). Other backends: standard `config/storage.yml`.
 - Put a CDN in front of `/rails/active_storage/representations/` and `/assets`. With a separate CDN hostname, set `CDN_HOST`.
 
 ## Search
 
-Default search is SQL (`Spree::SearchProvider::Database`). For large catalogs add Meilisearch:
+Default search is SQL (`Spree::SearchProvider::Database`). For large catalogs use Meilisearch. Projects from `create-spree-app` ship the gem and switch to it when `MEILISEARCH_URL` is set; elsewhere run `spree add meilisearch` and add:
 
 ```ruby
-# Gemfile
-gem "spree_meilisearch"
 # config/initializers/spree.rb
-Spree.search_provider = 'SpreeMeilisearch::SearchProvider'
+Spree.search_provider = 'SpreeMeilisearch::SearchProvider' if ENV['MEILISEARCH_URL'].present?
 ```
 
 Env: `MEILISEARCH_URL` (default `http://localhost:7700`), `MEILISEARCH_API_KEY`. Build the index after the first deploy and after provider config changes: `spree task search:reindex`.
@@ -191,13 +192,14 @@ Env: `MEILISEARCH_URL` (default `http://localhost:7700`), `MEILISEARCH_API_KEY`.
 
 | Symptom | Cause / fix |
 |---|---|
-| Image/attachment URLs point at `https://localhost/...` | `RAILS_HOST` (or `CDN_HOST`) unset |
+| Image/attachment URLs point at `https://localhost/...` | `SPREE_HOST` (or `CDN_HOST`) unset |
 | `/dashboard` returns 404 | `spree_dashboard` gem missing or `SPREE_DASHBOARD_DIST_PATH`/`Spree::Dashboard.dist_path` unset (custom image built without the dashboard stage) |
 | Static-host dashboard can't log in / CORS errors | Origin not in **Settings → Allowed Origins**, or not HTTPS on both sides |
 | `/jobs` always 401 | `MISSION_CONTROL_USER`/`PASSWORD` unset in production |
 | Jobs never run after splitting | Worker not running `bin/jobs`, or `SOLID_QUEUE_IN_PUMA=false` set on web with no worker |
-| Jobs run on Solid Queue but not on Sidekiq | Queue missing from `sidekiq.yml` (no catch-all) |
-| `ActiveRecord::ConnectionTimeoutError` under load | Pool smaller than `RAILS_MAX_THREADS + JOB_THREADS` |
+| Jobs run on Solid Queue but not on Sidekiq | Queue missing from `sidekiq.yml` |
+| A job you added never runs on Solid Queue | Its queue is missing from `config/queue.yml` (no catch-all) |
+| `ActiveRecord::ConnectionTimeoutError` under load | Pool smaller than `RAILS_MAX_THREADS + JOB_THREADS + JOB_IMAGE_THREADS` |
 | Uploads vanish after redeploy | Local disk storage on an ephemeral filesystem |
 | No emails in production | `SMTP_HOST` unset |
 | Search returns nothing on Meilisearch | Index never built — run `spree:search:reindex` |

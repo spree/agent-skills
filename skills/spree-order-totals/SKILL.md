@@ -42,14 +42,14 @@ All three include `Spree::TypedAdjustmentLine`: dual `cart_id` / `order_id` owne
 |---|---|---|---|---|
 | `Spree::TaxLine` (`tl_`) | line item, fulfillment, **or fee** | — (`included` true/false, `taxability_reason`) | ≥ 0 | The tax provider only (see `spree-taxes`) |
 | `Spree::Discount` (`disc_`) | line item **or** fulfillment | `promotion`, `manual` | ≤ 0 | Promotion adjuster; admin (`manual`) |
-| `Spree::Fee` (`fee_`) | line item, fulfillment, **or neither** (order-level) | `surcharge`, `handling`, `gift_wrap`, `cod`, `payment`, `duty` (extensible) | ≥ 0 | Adjusters, integrations, admin |
+| `Spree::Fee` (`fee_`) | line item, fulfillment, **or neither** (order-level) | `surcharge`, `handling`, `gift_wrap`, `cod`, `payment`, `duty`, `exchange` (extensible) | ≥ 0 | Adjusters, integrations, admin |
 
 - **No order-level discount rows.** An order-wide promotion or manual discount is spread across line items by largest-remainder over each line's discounted base — which is what makes a partial return refund the right share without guessing.
 - Rows **snapshot their provenance**: a discount keeps `code`, `value`, `value_type` (promotion FKs nullify on delete); a tax line keeps `rate`, `label`, `provider_id`, jurisdiction; a duty fee keeps its HS code / origin / rate in `metadata`. Never re-derive a placed order's money from today's catalog.
 - Fees are taxable by default (tax lines point at `fee_id`); `duty` fees are excluded from the taxable set.
 - Credits are never negative fees — create a discount.
 
-## `Spree::Carts::RecalculateTotals` — the single seam
+## `Spree::Carts::RecalculateTotals` — the one place totals change
 
 Everything that changes money ends in this workflow (`Spree.cart_recalculate_totals_workflow`; order twin `Spree.order_recalculate_totals_workflow` = `Spree::Orders::RecalculateTotals`). `cart.recalculate_totals!` is the shortcut.
 
@@ -147,21 +147,23 @@ A customs duty is a `Spree::Fee` with `kind: 'duty'`, written by a landed-cost i
 
 ## Rendering totals (Store API / SDK)
 
-Money is a **string** (`"135.60"`) plus a pre-formatted `display_*` twin (`"$135.60"`). Render `display_*`; if you must do math, use a decimal library or integer cents — never JS floats.
+Money is a **string** (`"135.60"`). Format it with `formatMoney` from `@spree/sdk`; the pre-formatted `display_*` twins are deprecated (removed in 6.5). If you must do math, use a decimal library or integer cents — never JS floats.
 
 ```typescript
-cart.display_item_total      // items
-cart.display_discount_total  // negative
-cart.display_delivery_total
-cart.display_fee_total       // cart.fees[] for line-by-line (label, kind, display_amount)
-cart.display_tax_total       // safe single tax line (included + additional)
-cart.display_total
-cart.display_amount_due      // after gift cards / store credit
+const money = (amount: string) => formatMoney(amount, cart.currency, locale)
+
+money(cart.item_total)      // items
+money(cart.discount_total)  // negative
+money(cart.delivery_total)
+money(cart.fee_total)       // cart.fees[] for line-by-line (label, kind, amount)
+money(cart.tax_total)       // safe single tax line (included + additional)
+money(cart.total)
+money(cart.amount_due)      // after gift cards / store credit
 ```
 
 - Building your own subtotal? Add **`additional_tax_total` only** — never `included_tax_total` (it's inside the prices already). The #1 European-storefront bug.
 - List fees between subtotal and total; they're already in `total`, don't add them again. Show `duty` fees under their own label.
-- Store API `cart.discounts` / `order.discounts` is a **per-applied-promotion summary** (`name`, `code`, `amount`, `display_amount`, `promotion_id`), not the typed `Spree::Discount` rows; typed rows are on the Admin API (`adminClient.orders.discounts`).
+- Store API `cart.discounts` / `order.discounts` is a **per-applied-promotion summary** (`name`, `code`, `amount`, `promotion_id`), not the typed `Spree::Discount` rows; typed rows are on the Admin API (`adminClient.orders.discounts`).
 - Gift cards and store credit are payments, not discounts — they reduce `amount_due`, not `total`.
 - With hidden prices (gated B2B guests) money attributes serialize as `null`.
 
@@ -170,7 +172,7 @@ cart.display_amount_due      // after gift cards / store credit
 - **`discount_total` counts only `promotion` rows.** Manual discounts (and custom adjuster discounts) are in `adjustment_total` and `total` but not in `discount_total`. If your summary shows `discount_total` + `total`, a manual discount looks like a missing amount — show `item_total + delivery_total + fee_total + additional_tax_total − total` as "Discounts", or list `Spree::Discount` rows. From 6.1 a placed order lists its manual discounts under `manual_discounts` in the Store API, so a storefront can show them and the amounts add up to the total.
 - **Never write totals columns directly** (`update_column(:total, …)`) — the next recalculation overwrites them. Write rows, then call `recalculate_totals!` / the order services.
 - **Never create `TaxLine` rows by hand.** They're replace-all per item by the provider; yours vanish on the next estimate.
-- **Changing items unapplies gift cards and checkout store credit** (`Spree::Carts::Recalculate`) — re-apply after edits. A plain totals recalculation (delivery, discounts, tax moving) keeps the gift card and resizes its payment to the new total instead.
+- **Changing items removes store credit applied at checkout** (`Spree::Carts::Recalculate`) — re-apply it after edits. A gift card stays: every recalculation resizes its payment to the new total.
 - An adjuster that raises aborts the whole recalculation (and the customer's add-to-cart). Keep external calls out of adjusters or rescue inside.
 - Don't read `row.order` during checkout — use `row.owner`.
 

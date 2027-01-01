@@ -56,7 +56,7 @@ Every transition is a `Spree::Workflow` resolved through `Spree.<key>` (swap via
 | | `return_receive_workflow` → `Returns::Receive` | `return_record:, items: [{ return_line_item:, quantity:, resellable: }], received_by:` | `validate`, `before_restock`, `after_receive` |
 | | `return_refund_workflow` → `Returns::Refund` | `return_record:, amount:, refund_method: 'original_payment', refunder:` | `validate`, `before_refund`, `after_refund` |
 | | `return_cancel_workflow` → `Returns::Cancel` | `return_record:, reason:` | `validate`, `after_cancel` |
-| | `return_purchase_label_workflow` → `Returns::PurchaseLabel` | `return_record:` | `validate`, `after_purchase_label` |
+| | `shipping_label_purchase_workflow` → `Spree::ShippingLabels::Purchase` | `owner:` (the return) | `validate`, `after_purchase` |
 | Exchange | `exchange_create_workflow` → `Exchanges::Create` | `order:, items: [{ fulfillment_item:, new_variant:, quantity: }], …` | `validate`, `after_create` |
 | | `exchange_approve_workflow`, `exchange_receive_workflow`, `exchange_cancel_workflow` | as returns | `validate`, `after_*` (+ `before_restock` on receive) |
 | | `exchange_fulfill_workflow` → `Exchanges::Fulfill` | `exchange:, refund_method: 'store_credit', refunder:` | `validate`, `before_settle`, `after_fulfill` |
@@ -149,7 +149,7 @@ A delivery reporting arrival on a return's inbound parcel **never** receives the
 
 ## Prepaid return labels
 
-`POST /api/v3/admin/orders/:order_id/returns/:id/labels` with no body buys postage through the carrier account the outbound parcel used (`Returns::PurchaseLabel` → the fulfillment provider's `purchase_label(return)`), booked from the customer back to the return's stock location, and mints an inbound `Spree::Delivery`. With `file` (signed blob id) + `tracking_number` it records a label bought elsewhere. Customers download it from `GET /api/v3/store/orders/:order_id/returns/:id/label`. Canceling a return refunds an unused prepaid label.
+`POST /api/v3/admin/orders/:order_id/returns/:id/labels` with no body buys postage through the carrier account the outbound parcel used (`Spree::ShippingLabels::Purchase` → the fulfillment provider's `purchase_label(return)`), booked from the customer back to the return's stock location, and mints an inbound `Spree::Delivery`. With `file` (signed blob id) + `tracking_number` it records a label bought elsewhere. Customers download it from `GET /api/v3/store/orders/:order_id/returns/:id/label`. Canceling a return refunds an unused prepaid label.
 
 ## API
 
@@ -170,7 +170,7 @@ Admin API — gated by `read_orders` / `write_orders` (returns are part of the o
 |---|---|
 | `…/admin/orders/:order_id/returns` (index/show/create/update) | create: `items[{fulfillment_item_id, quantity}]`, `reason_id`, `stock_location_id`, `memo`; update edits `memo`, `reason_id`, `stock_location_id`, `metadata` only |
 | `PATCH …/returns/:id/approve` · `/receive` · `/refund` · `/cancel` | receive: `items[{return_line_item_id, quantity, resellable}]` (callable again until every unit has arrived or the return is refunded, 6.1); refund: `amount`, `refund_method`; cancel: `reason` |
-| `…/returns/:id/labels` (+ `download`, `refund`) | prepaid postage |
+| `…/returns/:id/labels` (+ `download`, `refund`) | prepaid postage (from 6.2 needs `read_fulfillments` / `write_fulfillments`) |
 | `…/admin/orders/:order_id/exchanges` + `approve` · `receive` · `fulfill` · `cancel` | create items: `fulfillment_item_id`, `new_variant_id`, `quantity`; fulfill: `refund_method` |
 | `…/admin/orders/:order_id/claims` + `approve` · `resolve` · `deny` · `cancel` | create items: `line_item_id`, `quantity`, `description`, `send_replacement`, `replacement_variant_id`, `refund_amount`; resolve: `resolution`, `refund_method`, `amount`, `replacement_line_item_ids` |
 | `GET /api/v3/admin/returns`, `/exchanges`, `/claims` | cross-order lists; Ransack e.g. `q[status_eq]=approved`, `q[created_at_gt]=…` |
@@ -190,7 +190,7 @@ Admin SDK: `adminClient.orders.returns.{create,approve,receive,refund,cancel}`, 
 - `Returns::Refund` only runs from `received`; a return is refunded once, and after the refund it takes no more receipts (6.1). Split tenders are handled inside that one refund (it spreads across payments), not by calling it twice.
 - Exchange balances owed by the customer are not charged automatically — collect them yourself (e.g. in an `exchanges.fulfill.after_fulfill` hook or a manual payment).
 - The replacement fulfillment, its packing slip and the dashboard's Exchanges card name the **replacement** variant (`new_variant`), not the original.
-- Units an exchange or claim sends are filed under the original line item with `FulfillmentItem#replacement = true` (built through `Spree::Fulfillments::Replacements`). Order edits count only bought units, so changing that line's quantity adds or removes paid goods and leaves the replacement alone. Replacement units shipped on earlier 6.0 betas were not flagged and aren't backfilled.
+- Units an exchange or claim sends are filed under the original line item with `FulfillmentItem#replacement = true` (built through `Spree::Fulfillments::Replacements`). Order edits count only bought units, so changing that line's quantity adds or removes paid goods and leaves the replacement alone.
 - Claims don't restock anything — nothing comes back. If goods do come back, open a return too.
 - Always scope lookups through the order/store (`order.fulfillment_items.find_by_prefix_id!`) — never `Spree::FulfillmentItem.find(params[:id])`.
 

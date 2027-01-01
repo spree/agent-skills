@@ -17,6 +17,8 @@ Then a manual stage: **review the upgrade guide** for your hop (behavior changes
 > **Going from 5.x to 6.0?** That's a major, breaking hop with preconditions (you must be on 5.6 first, Rails 8.1, Gemfile swaps, roles-as-data). Read the **spree-upgrade-5-to-6** skill before starting.
 >
 > **Going from 6.0 to 6.1?** Follow this skill, then work through [6.0 → 6.1](#60--61) below.
+>
+> **Going from 6.1 to 6.2?** Follow this skill, then read [6.1 → 6.2](#61--62) below and its guide.
 
 ## Pick your flavor
 
@@ -276,7 +278,20 @@ Spree::Payment.find_each.select { |payment| payment.metadata&.key?('gateway_proc
 | `Spree::Order#require_email` | `Spree::Order#email_required?` | 6.4 |
 | `Spree::Import#attachment_file_content` | `csv_preview` for the start of the file, `attachment.open` for the whole file | 6.4 |
 
-pnpm 12 and Node.js 26 are optional: pins to pnpm 10 or 11 and Node.js 22 or 24 keep working. The guide lists the steps.
+pnpm 12 and Node.js 26 are optional: pins to pnpm 10 or 11 and Node.js 22 (22.12 or later) or 24 keep working. The guide lists the steps.
+
+## 6.1 → 6.2
+
+The guide is `node_modules/@spree/docs/dist/developer/upgrades/6.1-to-6.2.md`. Fill in the store's storefront URL, and set `SPREE_HOST` and `SPREE_OAUTH_ADDITIONAL_ORIGINS`, before you run the steps. Run them straight after deploying: until `assign_customer_stores` has run, existing customers cannot sign in.
+
+| Step id | What it does |
+|---|---|
+| `assign_customer_stores` | Gives every customer a store: that of their latest order, or the default store |
+| `generate_data_feeds` | Queues a generation of every active product feed |
+| `schedule_data_feeds` | Adds `Spree::DataFeeds::RegenerateAllJob` and `Spree::Oauth::PurgeUnusedClientsJob` to the schedule — see [Scheduled jobs](#scheduled-jobs-from-spree-61) |
+| `revoke_oauth_tokens_for_unknown_addresses` | Disconnects AI assistants connected at an address the store does not list |
+| `add_stripe_refund_webhook_events`, `report_unsettled_stripe_refunds` | `spree_stripe` only: subscribes its webhooks to refund events, and lists refunds Stripe did not complete |
+| `record_adyen_psp_references` | `spree_adyen` only: copies PSP references from metadata to external references |
 
 ## Gotchas
 
@@ -290,7 +305,7 @@ pnpm 12 and Node.js 26 are optional: pins to pnpm 10 or 11 and Node.js 22 or 24 
 
 ## Where to read further
 
-- `node_modules/@spree/docs/dist/developer/upgrades/` — per-hop upgrade guides (`6.0-to-6.1.md`, `5.6-to-6.0.md`, `quickstart.md`)
+- `node_modules/@spree/docs/dist/developer/upgrades/` — per-hop upgrade guides (`6.1-to-6.2.md`, `6.0-to-6.1.md`, `5.6-to-6.0.md`, `quickstart.md`)
 - `node_modules/@spree/docs/dist/developer/cli/commands.md` — `spree upgrade` reference and the commands that work inside a deployed image
 - `node_modules/@spree/docs/dist/developer/deployment/docker.md` — the Spree base image, moving an existing project by hand
 - https://spreecommerce.org/docs/developer/upgrades

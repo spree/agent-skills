@@ -84,6 +84,7 @@ spree api post /products -d '{"name":"Classic Tee","prices":[{"currency":"USD","
 spree api patch /orders/or_x8k2J9aQ/cancel
 spree api post /orders/or_x8k2J9aQ/refunds -d @refund.json
 cat prices.json | spree api post /prices/bulk_upsert -d -
+spree api upload ./logo.png              # prints a signed_id to use in a write (--private for documents)
 spree api delete /products/prod_86Rf07xd
 ```
 
@@ -148,19 +149,21 @@ A **validation error** (`422`, `code: validation_error`) puts per-attribute mess
 
 ## Beyond `spree api`: project commands for debugging
 
-**Every command goes through the CLI.** Don't run `bin/rails`, `rake` or `bundle` on their own: use `spree task <name>` for a Spree task and `spree exec <command>` for anything else. In a scaffolded project (Docker dev stack), these commands run inside the web container. In an app without Docker, install the CLI globally and set `SPREE_CLI_RUNNER=direct`: the commands listed under [Inside a deployed image](#inside-a-deployed-image) then run in the app's directory (see `spree-project`).
+**Every command goes through the CLI.** Don't run `bin/rails`, `rake` or `bundle` on their own: use `spree task <name>` for a Spree task and `spree exec <command>` for anything else. In a scaffolded project (Docker dev stack), these commands run inside the web container. In an app without Docker, install the CLI globally and set `SPREE_CLI_RUNNER=direct`: the commands listed under [Inside a deployed image](#inside-a-deployed-image) and `spree generate` then run in the app's directory (see `spree-project`).
 
 ```bash
 spree console                           # console: Spree::Cart.find_by_prefix_id!('cart_…')
 spree shell                             # interactive bash in the web container (alias: spree bash)
 spree test spec/models/spree/brand_spec.rb:15   # RSpec with RAILS_ENV=test; args pass straight through
+spree info [--json]                     # anonymised diagnostics report for a bug report (--issue opens one)
 spree logs                              # web logs (spree logs worker for jobs)
 spree db:console                        # psql against the dev database
 spree add dashboard                     # scaffold apps/dashboard (or: spree add seller-dashboard)
 spree plugin new brands                 # scaffold a dashboard plugin repo (the gem half is a separate spree_extension gem)
 spree encryption init [--print]         # add Active Record encryption keys to .env (never overwrites; --print only prints a set)
+spree add ai                            # add the AGENTS.md rules, Spree skills and docs MCP server for coding agents
 spree add mcp                           # add the Admin MCP server gem (spree_mcp) — see spree-mcp
-spree add paypal                        # add spree_paypal_checkout at the project's Spree version (6.0.3+)
+spree add paypal                        # add spree_paypal_checkout at the project's Spree version
 spree add klaviyo                       # add spree_klaviyo at the project's Spree version (6.1+)
 spree task openapi:generate             # write server/openapi/admin.yaml from the app's rswag specs — see spree-resource
 spree task install:recurring_jobs       # add the scheduled jobs config/recurring.yml lacks (development only) — see spree-deployment

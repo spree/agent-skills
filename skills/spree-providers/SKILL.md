@@ -24,7 +24,7 @@ Spree 6 connects external systems through **provider contracts**: a base class y
 | Credentials for any of the above | `Spree::Integration` | `Spree.integrations << 'My::Integration'` ⚠ after_initialize | Per store, Settings → Integrations | — |
 | Observability | — (gem) | `gem 'spree_opentelemetry'` + `OTEL_*` env | — | dormant |
 
-**Transactional email is not a provider.** Spree sends it over plain SMTP configured by `SMTP_*` env vars for the whole deployment, not per store in the admin, and there's no provider gem to install. Any SMTP service works (Resend, Postmark, SendGrid, Mailgun and Amazon SES have setup guides). Use the STARTTLS port (587); an implicit-TLS port such as 465 won't connect. Spree doesn't process bounces or complaints, so handle those with the provider's own webhooks. See `spree-deployment`.
+**Transactional email is not a provider.** Spree sends it over plain SMTP configured by `SMTP_*` env vars for the whole deployment, not per store in the admin, and there's no provider gem to install. Any SMTP service works (Resend, Postmark, SendGrid, Mailgun and Amazon SES have setup guides). Port 587 (STARTTLS) is the default; ports 465 and 2465 connect with TLS from the start. Spree doesn't process bounces or complaints, so handle those with the provider's own webhooks. See `spree-deployment`.
 
 Related plug-in points that are not "providers" but work the same way: `Spree.order_routing.rules` / `.strategies` (base `Spree::OrderRoutingRule`, `Spree::OrderRouting::Strategy::Base`), `Spree.stock_splitters` ⚠, `Spree.number_generators[:order] = 'My::Numbers'`, `Spree.promotions.rules` / `.actions` ⚠, `Spree.adjusters` ⚠, `Spree.tracking_carriers['my_courier'] = { name:, url: }` ⚠. See `spree-fulfillment`, `spree-promotions`, `spree-order-totals`.
 
@@ -50,7 +50,7 @@ In a gem, use `config.after_initialize` in the engine (see `spree-extensions`). 
 
 ## Credentials: `Spree::Integration`
 
-Per-store credentials never go in ENV — a multi-store or marketplace app has a different account per store. Ship an integration:
+Service credentials don't go in ENV: staff enter them in the dashboard and they are stored with the store. Ship an integration:
 
 ```ruby
 module MyApp
@@ -134,5 +134,5 @@ Works for any OIDC issuer (Okta, Google Workspace, Keycloak, Auth0). Remove pass
 - Overview: `node_modules/@spree/docs/dist/developer/providers/overview.md`
 - How-tos: `node_modules/@spree/docs/dist/developer/how-to/{custom-delivery-rate-provider,custom-payment-method,custom-search-provider,custom-digital-asset-provider,custom-api-authentication,custom-order-routing,custom-stock-splitter,custom-document-numbers}.md`
 - Providers: `node_modules/@spree/docs/dist/developer/providers/{fulfillment,payouts,sso,observability,erp,pim,dam}.md`
-- Integrations catalog: https://spreecommerce.org/docs/integrations (payments: Stripe, Adyen, PayPal, Razorpay; marketplace: Stripe Connect; shipping: EasyPost; tax: Avalara; search: Meilisearch; marketing/analytics: Klaviyo, GA, GTM) — setup guides under `node_modules/@spree/docs/dist/integrations/<category>/<name>.md`
+- Integrations catalog: https://spreecommerce.org/docs/integrations (payments: Stripe, Adyen, PayPal, Razorpay; marketplace: Stripe Connect; shipping: EasyPost; tax: Avalara, Stripe Tax (from 6.2); search: Meilisearch; marketing/analytics: Klaviyo, GA, GTM) — setup guides under `node_modules/@spree/docs/dist/integrations/<category>/<name>.md`
 - Related skills: `spree-extensions`, `spree-taxes`, `spree-fulfillment`, `spree-payments`, `spree-marketplace`, `spree-auth-permissions`, `spree-customization`

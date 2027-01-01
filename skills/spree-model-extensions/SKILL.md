@@ -63,14 +63,14 @@ end
 
 The full path for `brand_id` on products: column, association, API read, API write, filter.
 
-**1. Migration.** Rails' `belongs_to` migration is required and adds a foreign key to a `brands` table that doesn't exist. Spree tables carry `spree_`, existing rows have no brand, and Spree's convention is no database foreign key:
+**1. Migration.** Rails' `belongs_to` migration is required and adds a foreign key to a `brands` table that doesn't exist. Spree tables carry `spree_`, and existing rows have no brand, so make it an optional reference to `spree_brands` that the database clears when a brand is deleted:
 
 ```bash
 spree generate migration AddBrandToSpreeProducts brand:belongs_to
 ```
 
 ```ruby
-add_reference :spree_products, :brand, foreign_key: false   # replace the generated line
+add_reference :spree_products, :brand, foreign_key: { to_table: :spree_brands, on_delete: :nullify }   # replace the generated line
 ```
 
 ```bash

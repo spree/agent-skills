@@ -10,7 +10,7 @@ Three separate translation surfaces:
 | What | Mechanism | Where it lives |
 |---|---|---|
 | **Merchant content** (product names, descriptions, slugs, category names…) | [Mobility](https://github.com/shioyama/mobility) translation tables | `spree_<model>_translations` tables; edited in the dashboard or via the Admin API |
-| **Backend strings** (emails, validation errors, API error messages) | Rails I18n + `Spree.t` | `config/locales/<locale>.yml`; community `spree_i18n` gem |
+| **Backend strings** (emails, validation errors, API error messages) | Rails I18n (`I18n.t`) | Spree ships about 45 locales; your app's `config/locales/<locale>.yml` overrides them |
 | **Dashboard UI** (the React admin) | i18next JSON bundles | `@spree/dashboard` ships `ar de en es fr ja nl pl vi zh-CN` (`nl` from 6.1); plugins register their own |
 
 Which locales a store offers is decided by its **Markets** (each market has `default_locale` + `supported_locales`) — see `spree-data-model` / markets docs.
@@ -32,7 +32,7 @@ await client.products.get('sac-spree', {}, { locale: 'fr' })  // per-request ove
 
 Pass exactly a code the store supports (`es`, not `es-ES` unless configured). Storefront language switchers read `GET /api/v3/store/locales`.
 
-**Caching:** guest Store API responses set `Vary: Accept, x-spree-currency, x-spree-locale, x-spree-channel`; authenticated responses are `private, no-store`. The `Vary` list does **not** include `x-spree-country`, yet country selects the market (locale/currency fallback, market-scoped prices) — if your storefront sends it, add country to the CDN cache key yourself. A hand-rolled cache (Next.js `fetch` cache, Redis) must key on locale, currency, channel and country.
+**Caching:** guest Store API responses set `Vary` on `Accept`, `Authorization` and the `X-Spree-Api-Key`, `-Country`, `-Currency`, `-Locale`, `-Channel` and (from 6.2) `-Company` headers; authenticated responses are `private, no-store`. Country selects the market (locale/currency fallback, market-scoped prices). A hand-rolled cache (Next.js `fetch` cache, Redis) must key on locale, currency, channel and country.
 
 ## Data translations — Mobility
 
@@ -87,16 +87,16 @@ product.upsert_translations(
 
 ### Translated slugs
 
-Product `slug` and Category/Collection `permalink` are per-locale — `/produits/sac-spree` in French. Slugs are unique within a locale, may repeat across locales. The Store API looks up the slug in the request locale and falls back to the default-locale slug. Old slugs are not auto-resolved (404) — redirect in the storefront.
+Product `slug` and Category/Collection `permalink` are per-locale — `/produits/sac-spree` in French. Slugs are unique within a locale, may repeat across locales. The Store API looks up the slug in the request locale and falls back to the default-locale slug. From 6.1 an old slug or permalink still finds the record: compare the returned one with the requested one to redirect. On 6.0 it answers 404.
 
 ## Translations through the Admin API / dashboard
 
-Merchants translate in the dashboard (per-record locale switcher, plus a centralized Translations page with coverage). The same surface is available to integrations (TMS sync, AI translation jobs):
+Merchants translate in the dashboard (per-record locale switcher, plus a centralized Translations page with coverage). Policies are translated through the API only. The same surface is available to integrations (TMS sync, AI translation jobs):
 
 | Endpoint | SDK (`@spree/admin-sdk`) | Purpose |
 |---|---|---|
 | `GET /api/v3/admin/translatable_resources` | `client.translatableResources.list()` | Registry: `[{ resource_type, fields: [{ key, type }] }]` |
-| `GET /api/v3/admin/locales` | — | Store's supported locales (`code`, `name`, `default`, `rtl`) |
+| `GET /api/v3/admin/locales` | `client.locales.list()` | Store's supported locales (`code`, `name`, `default`, `rtl`) |
 | `GET /api/v3/admin/products/:id/translations` | `client.products.translations.get(id)` | Matrix: source values + per-locale translations (+ nested children, e.g. option values) |
 | `GET /api/v3/admin/<resource>/:id?expand=translations` | — | Translation matrix inline on the record |
 | `POST /api/v3/admin/translations/batch` | `client.translations.batch(entries)` | **The write surface** — atomic across records/types |
@@ -158,15 +158,16 @@ end
 
 Expose it in serializers and permitted attributes as usual.
 
-## Backend strings — `Spree.t` and YAML
+## Backend strings — `I18n.t` and YAML
 
 ```ruby
-Spree.t(:save)                              # spree.save
-Spree.t(:paid, scope: 'payment_states')
-Spree.t('custom_feature.title', default: 'Rewards')
+I18n.t('spree.free')
+I18n.t('spree.custom_feature.title', default: 'Rewards')
 ```
 
-- Add community translations: `spree add --gem spree_i18n` (40+ locales, picked up automatically).
+`Spree.t` is deprecated: use `I18n.t` with the full key.
+
+- Spree ships its own translations for about 45 locales. Don't add the `spree_i18n` gem: its last release is empty, and older ones load their files over Spree's. To load fewer locales, set `config.i18n.available_locales`.
 - Override or add keys in your app's `config/locales/<locale>.yml` under `<locale>.spree.*` — the app's files load last.
 - Enable Rails fallbacks with `config.i18n.fallbacks = [:en]` in `config/application.rb` (setting `I18n.fallbacks` in an initializer doesn't enable the backend module). Production.rb usually has `config.i18n.fallbacks = true`.
 - `Spree::BaseMailer` configures the store's Mobility fallbacks, so translated data in emails resolves like in the API.
@@ -196,7 +197,7 @@ Conventions: `admin.fields.<resource>.<attribute>.label`; name types a backend g
 
 ## Common problems
 
-- **"translation missing: es.spree.…"** — add the key in your app's `config/locales/es.yml`, install `spree_i18n`, or enable `config.i18n.fallbacks`.
+- **"translation missing: es.spree.…"** — add the key in your app's `config/locales/es.yml`, or enable `config.i18n.fallbacks`.
 - **Spanish request still returns English** — is `es` in a market's `supported_locales`? (Unsupported header values are ignored.) Does the translation row exist (`product.name(locale: :es, fallback: false)`)? Is a cache keyed without locale?
 - **Locale missing from the storefront switcher** — `store.supported_locales_list` aggregates markets' locales; add it: `market.update!(supported_locales: %w[en es fr])`. `I18n.available_locales` alone doesn't expose it.
 - **Batch write 422 "Unsupported locale(s)"** — the locale isn't in the record's store supported locales.
@@ -209,4 +210,4 @@ Conventions: `admin.fields.<resource>.<attribute>.label`; name types a backend g
 - `node_modules/@spree/docs/dist/developer/core-concepts/slugs.md`
 - `node_modules/@spree/docs/dist/developer/core-concepts/markets.md`
 - `node_modules/@spree/docs/dist/developer/dashboard/customization/translations.md`
-- Mobility: https://github.com/shioyama/mobility · spree_i18n: https://github.com/spree-contrib/spree_i18n
+- Mobility: https://github.com/shioyama/mobility

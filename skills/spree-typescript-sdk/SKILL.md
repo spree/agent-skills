@@ -71,16 +71,16 @@ The Store SDK only exposes what the Store API allows. If a method doesn't typech
 | Resource | What you get |
 |---|---|
 | `products`, `categories`, `collections` (+ `collections.products.list`), `sellers` | Catalog reads (`products.filters` for facets) |
-| `markets`, `countries`, `currencies`, `locales`, `channel`, `policies`, `deliveryMethods` | Context and reference data |
-| `carts` (+ `items`, `discountCodes`, `giftCards`, `fulfillments`, `payments`, `paymentSessions`, `storeCredits`), `carts.associate`, `carts.complete` | Cart and checkout |
+| `store`, `markets`, `countries`, `currencies`, `locales`, `channel`, `policies`, `deliveryMethods` | Context and reference data |
+| `carts` (+ `items`, `discountCodes`, `giftCards`, `fulfillments`, `payments`, `paymentSessions`, `storeCredits`), `carts.associate`, `carts.complete`, `carts.rotateToken` (6.2) | Cart and checkout |
 | `orders.get` (+ `returns`, `claims`; from 6.1 `invoices`, `invoiceRequests`, `documents`) | Completed orders |
 | `customFieldDefinitions.list` (6.1) | The custom fields a shopper can fill in on the cart, on items and on the account |
-| `auth`, `customers.create`, `passwordResets`, `customer.*` (profile, addresses, creditCards, giftCards, storeCredits, digitalLinks, orders, paymentSetupSessions) | Accounts |
+| `auth`, `customers.create`, `passwordResets`, `customer.*` (profile, addresses, creditCards, giftCards, storeCredits, digitalLinks, orders, dataRequests, paymentSetupSessions), `emailConfirmations` (6.2) | Accounts |
 | `wishlists` (+ `items`) | Wishlists |
 | `newsletterSubscribers` (`create`, `verify`, `requestUnsubscribe`, `delete`) | Double opt-in newsletter |
-| `account.companies`, `companies` (+ `addresses`, `members`, `invitations`, `orders`), `companyInvitations` (`lookup`, `accept`) | B2B self-service (see `spree-b2b`). `companies.members.create(id, { customer_email })` always returns a `CompanyInvitation` |
+| `account.companies`, `companies` (+ `addresses`, `members`, `invitations`, `orders`; from 6.2 `roles`, `taxIdentifiers`, `taxExemptionCertificates`), `companyInvitations` (`lookup`, `accept`) | B2B self-service (see `spree-b2b`). `companies.members.create(id, { customer_email })` always returns a `CompanyInvitation` |
 
-Endpoints without a wrapper yet (e.g. `/customers/me/data_requests`, cart `tax_identifier`, `po_document`) are reachable through `client.request` (below).
+Endpoints without a wrapper yet (e.g. a cart's `tax_identifier` and `po_document`) are reachable through `client.request` (below).
 
 ### Auth, guest tokens, per-request options
 
@@ -95,7 +95,7 @@ await client.auth.logout({ refresh_token })
 await client.auth.login({ provider: 'external_idp', token: idpJwt })
 ```
 
-`RequestOptions`: `token` (Bearer JWT), `spreeToken` (guest cart/order token, sent as `X-Spree-Token`), `locale`, `currency`, `country`, `channel`, `idempotencyKey`, `headers`. `@spree/sdk` also takes `buyerIp` (6.1): a storefront that calls the API from its own server, on a server-side publishable key, sends each shopper's address so rate limits count shoppers separately.
+`RequestOptions`: `token` (Bearer JWT), `spreeToken` (guest cart/order token, sent as `X-Spree-Token`), `locale`, `currency`, `country`, `channel`, `idempotencyKey`, `headers`, and from 6.2 `company` (the company a signed-in customer buys for) and `signal`. `@spree/sdk` also takes `buyerIp` (6.1): a storefront that calls the API from its own server, on a server-side publishable key, sends each shopper's address so rate limits count shoppers separately.
 
 **Names from older SDKs are type errors (6.1).** The SDKs never read them in Spree 6: a list param was sent to the API as a filter, and a request option was dropped without a word. Untyped code that passes one logs a warning once.
 
@@ -125,12 +125,12 @@ const result = await client.carts.complete(cart.id, opts)  // Order (or_…, ord
 - Drive the checkout UI from `cart.requirements`, not from a state machine (see `spree-checkout`).
 - **Send the customer's JWT on every cart and order call once the customer is signed in (6.1).** Once a cart belongs to a customer, `spreeToken` alone throws a 401 `SpreeError` with the code `authentication_required`. Refresh the JWT before the payment step: it lasts one hour by default.
 - A shipping address outside the cart's market throws a 422 with `err.details.code === 'ship_address_outside_market'` (6.1). Offer only the market's countries.
-- `Order` exposes `number`, `cart_id`, `coupon_code`, `payment_status`, `fulfillment_status`, totals and `display_*`. The Store serializer has no `state` and no `status`.
+- `Order` exposes `number`, `cart_id`, `coupon_code`, `payment_status`, `fulfillment_status` and totals. The Store serializer has no `state` and no `status`.
 - `carts.complete` is typed `Promise<Order | OrderGroup>`: a multi-seller marketplace cart completes into an order group (`ogrp_…`, with `orders[]`). Narrow with the `isOrderGroup` guard exported from `@spree/sdk` — `const orders = isOrderGroup(result) ? result.orders : [result]`. Non-marketplace stores always get an `Order`, but TypeScript still makes you narrow. (`@spree/admin-sdk` has its own `isOrderGroup` for admin completion.)
 
 ### Money is `string | null`
 
-Amounts are decimal strings (`"29.99"`) with `display_*` companions. On channels that hide prices from guests they're **`null`**, and the generated types say `string | null`. Handle null, and don't `parseFloat` blindly.
+Amounts are decimal strings (`"29.99"`). Show them with `formatMoney(order.total, order.currency, order.locale)` from `@spree/sdk`; it returns an empty string for a missing amount. The Store API's `display_*` fields are deprecated and removed in 6.5, and the Admin and Seller APIs have none. On channels that hide prices from guests they're **`null`**, and the generated types say `string | null`. Handle null, and don't `parseFloat` blindly.
 
 ### List params (Ransack)
 
@@ -180,7 +180,7 @@ await admin.orders.refunds.create('or_xxx', { payment_id: 'py_xxx', amount: '25.
 
 - **Secret key**: scope-limited. A missing scope throws 403 with `details.required_scope`. Mint the narrowest key you can (see `spree-api-v3/references/scopes.md`).
 - **Staff JWT** (custom back-office UIs): `admin.auth.login({ email, password })` (or `{ provider, ... }`) returns `{ token, user }`, and the refresh token is set as an HttpOnly cookie. Then call `admin.setToken(token)`. `admin.auth.refresh()` takes **no token argument** (the cookie drives it). Admin JWTs expire after 5 minutes, so wire up `admin.onUnauthorized(async () => { const { token } = await admin.auth.refresh(); admin.setToken(token); return true })`. The client defaults to `credentials: 'include'`. Staff are gated by their **roles' permission keys** (403 `details.required_permission`); see `spree-auth-permissions`.
-- `admin.setStore(storeId)` sends `X-Spree-Store-Id` on multi-store hosts.
+- `admin.setStore(storeId)` sends `X-Spree-Store-Id` when one installation hosts several stores (see `spree-multi-tenant`).
 - Full CRUD plus domain actions: `orders.complete/cancel/approve`, `products.activate/archive/draft` (one product, emits the product event), `products.clone/bulkStatusUpdate/bulkAddToCategories/...`, `prices.bulkUpsert`, `stockLevels.bulkUpsert`, `roles`, `permissions.list()`, `exports`, `imports`, `webhookEndpoints`, `apiKeys`, and more (see `packages/admin-sdk/src/admin-client.ts`).
 - Invitation listings carry no `acceptance_url`; fetch the link on demand with `admin.invitations.acceptanceLink(id)` (or `admin.sellers.invitations.acceptanceLink(sellerId, id)`) — write-gated. `admin.invitations.create` requires `role_id`.
 - `?expand=` of orders/payments/customers/gift cards/store credits is silently dropped when the key/staff member lacks that read permission — check scopes before assuming the API omitted data.
@@ -246,7 +246,7 @@ const { data } = await client.request<PaginatedResponse<Brand>>('GET', '/brands'
 const created = await admin.request<Brand>('POST', '/brands', { body: { name: 'Acme' } })
 ```
 
-### 2. SDK extensions: `define…Extension` + `client.extend()` (6.0.3+)
+### 2. SDK extensions: `define…Extension` + `client.extend()`
 
 An extension adds one typed namespace to a client. It uses the client's own request function, so auth, store/seller headers, locale defaults and retries all apply.
 
@@ -290,7 +290,7 @@ For a Spree extension (gem) with its own Store/Admin/Seller endpoints, ship an n
    ```json
    {
      "name": "my-quotes-extension",
-     "peerDependencies": { "@spree/admin-sdk": "^6.0.3" },
+     "peerDependencies": { "@spree/admin-sdk": "^6.0.0" },
      "spree": { "extension": "../my_extension" }
    }
    ```
@@ -340,7 +340,7 @@ Generation refuses some inputs:
 
 - **Ad-hoc types.** Serializers are the source of truth. For `client.request`, hand-write the interface to match the serializer's `typelize` declarations (money is `string`).
 - **Generated types.** `spree sdk generate` uses the gem's `spree:sdk:serializer_types` task.
-- **Typelizer 0.14.** `spree_api` 6.0.3 requires Typelizer `~> 0.14.0`. Update it together with Spree (`spree exec bundle update spree typelizer`). The old `DISABLE_TYPELIZER` / `ENABLE_TYPELIZER` env vars no longer do anything; Spree sets the new `TYPELIZER` switch itself, so delete them from `.env` files and CI.
+- **Typelizer.** `spree_api` pins Typelizer (`~> 0.15.0`). Update it together with Spree (`spree exec bundle update spree typelizer`). The old `DISABLE_TYPELIZER` / `ENABLE_TYPELIZER` env vars no longer do anything; Spree sets the new `TYPELIZER` switch itself, so delete them from `.env` files and CI.
 
 ## Testing with MSW
 
@@ -357,7 +357,7 @@ const client = createClient({ baseUrl: 'https://test.spree.local', publishableKe
 ## Common pitfalls
 
 - **404 on `carts.get` after checkout.** Expected. Use `orders.get(cartId)`.
-- **Totals render as "NaN".** The channel hides prices and the fields are `null`.
+- **Totals render as "NaN".** The channel hides prices and the fields are `null`. Use `formatMoney`, which takes `null`.
 - **Admin requests 401 every 5 minutes.** You haven't registered `onUnauthorized`, or the refresh cookie is blocked. Cross-origin setups need HTTPS and the origin in Settings → Allowed Origins.
 - **403 with a secret key.** Read `err.details.required_scope` and mint a key that has it. Scopes can't be edited on an existing key.
 - **Secret key in a browser bundle.** Never do this. `@spree/admin-sdk` with `secretKey` belongs on the server only, and the dashboard uses the JWT flow.

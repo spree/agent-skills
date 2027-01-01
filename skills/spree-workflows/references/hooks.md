@@ -8,7 +8,7 @@ Every `Spree::Workflow` in `spree_core` (`app/workflows/spree/**`) that declares
 
 **Twins** (`orders.add_item`, `orders.upsert_items`, `orders.recalculate`, `orders.recalculate_totals`) take `order:` but forward it as `cart:` — inside handlers read `workflow.cart` (it is the `Spree::Order`), not `workflow.order`. Note that `orders.recalculate` recalculates totals through `Spree.cart_recalculate_totals_workflow`, so `carts.recalculate_totals.set_tax_line_context` fires for draft-order edits too; `orders.recalculate_totals` fires on post-placement re-sums (order cancel, manual discounts/fees).
 
-Workflows with **no hooks** (registering against them raises `UnknownHookError` at boot when `eager_load` is on): `orders.complete` (`order_complete_workflow`), `catalogs.set_price_list` (`catalog_price_list_workflow`). Checkout completion hooks live on `carts.complete`.
+Workflows with **no hooks**, such as `catalogs.set_price_list` (`catalog_price_list_workflow`), raise `UnknownHookError` at boot when a handler is registered against them and `eager_load` is on. Checkout completion hooks live on `carts.complete`; `orders.complete.validate` runs when staff complete a draft order.
 
 Default registrations shipped by core: `Spree::Returns::EligibilityValidator` on `returns.create.validate` and `exchanges.create.validate` (registered before app initializers — `Spree.hooks.unregister` it in a plain `config/initializers/*` file).
 
@@ -18,12 +18,12 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 
 | Workflow key | Class | Hooks | DI key | `perform` keywords | Extra readers |
 |---|---|---|---|---|---|
-| `carts.add_item` | `Spree::Carts::AddItem` | `validate` (V)<br>`after_item_added` (L) | `cart_add_item_workflow` | `variant:, cart: nil, order: nil, quantity: nil, metadata: {}, options: {}, price: nil` | `line_item`, `line_item_created` |
+| `carts.add_item` | `Spree::Carts::AddItem` | `validate` (V)<br>`after_item_added` (L) | `cart_add_item_workflow` | `variant:, cart: nil, order: nil, quantity: nil, metadata: {}, options: {}, price: nil, custom_fields: nil, recipient: nil` | `line_item`, `line_item_created` |
 | `carts.complete` | `Spree::Carts::Complete` | `validate` (V)<br>`before_finalize` (L)<br>`after_finalize` (L) | `carts_complete_workflow` | `cart:, expected_total: nil, payment_pending: false` | `order`, `order_group` |
-| `carts.merge` | `Spree::Carts::Merge` | `validate` (V)<br>`after_merge` (L) | `cart_merge_workflow` | `cart:, other_cart: nil, customer: nil` | — |
+| `carts.merge` | `Spree::Carts::Merge` | `validate` (V)<br>`after_items_moved` (L, in the transaction, before the absorbed lines are deleted)<br>`after_merge` (L) | `cart_merge_workflow` | `cart:, other_cart: nil, customer: nil` | `line_item_map` |
 | `carts.recalculate` | `Spree::Carts::Recalculate` | `set_promotion_context` (C)<br>`after_recalculate` (L) | `cart_recalculate_workflow` | `cart: nil, order: nil, line_item: nil, line_item_created: false, options: {}` | `promotion_context` |
 | `carts.recalculate_totals` | `Spree::Carts::RecalculateTotals` | `set_tax_line_context` (C) | `cart_recalculate_totals_workflow` | `cart:, resum_only: false` | `tax_line_context` |
-| `carts.upsert_items` | `Spree::Carts::UpsertItems` | `validate` (V)<br>`after_items_upserted` (L) | `cart_upsert_items_workflow` | `cart:, items:` | `variant`, `quantity`, `metadata`, `items`, `warnings`, `resolved_items` |
+| `carts.upsert_items` | `Spree::Carts::UpsertItems` | `validate` (V)<br>`after_items_upserted` (L) | `cart_upsert_items_workflow` | `cart:, items:, orderable_variants: nil, replace: false` (`replace` from 6.2) | `variant`, `quantity`, `metadata`, `items`, `warnings`, `resolved_items` |
 
 ## catalogs
 
@@ -48,8 +48,8 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 
 | Workflow key | Class | Hooks | DI key | `perform` keywords | Extra readers |
 |---|---|---|---|---|---|
-| `customers.anonymize` | `Spree::Customers::Anonymize` | `validate` (V)<br>`after_anonymize` (L) | `customer_anonymize_workflow` | `customer:, store: nil, requested_by: nil` | — |
-| `customers.create` | `Spree::Customers::Create` | `validate` (V)<br>`after_create` (L) | `customer_create_workflow` | `store:, email: nil, password: nil, password_confirmation: nil, first_name: nil, last_name: nil, phone: nil, accepts_email_marketing: nil, metadata: nil, order: nil, password_required: nil, created_by: nil, terms_of_service: nil, ip_address: nil, user_agent: nil` | `customer` |
+| `customers.anonymize` | `Spree::Customers::Anonymize` | `validate` (V)<br>`after_anonymize` (L) | `customer_anonymize_workflow` | `customer:, store: nil, requested_by: nil` | `original_email` |
+| `customers.create` | `Spree::Customers::Create` | `validate` (V)<br>`after_create` (L) | `customer_create_workflow` | `store:, email: nil, password: nil, password_confirmation: nil, first_name: nil, last_name: nil, phone: nil, accepts_email_marketing: nil, metadata: nil, custom_fields: nil, order: nil, password_required: nil, created_by: nil, terms_of_service: nil, ip_address: nil, user_agent: nil, company: nil` (`company` from 6.2) | `customer` |
 
 ## data_requests
 
@@ -62,6 +62,13 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 | Workflow key | Class | Hooks | DI key | `perform` keywords | Extra readers |
 |---|---|---|---|---|---|
 | `deliveries.update_tracking` | `Spree::Deliveries::UpdateTracking` | `validate` (V)<br>`after_update_tracking` (L) | `delivery_update_tracking_workflow` | `delivery:, tracking_status: nil, estimated_delivery_at: nil, delivered_at: nil, details: nil, notify_customer: true` | — |
+
+## digital_assets
+
+| Workflow key | Class | Hooks | DI key | `perform` keywords | Extra readers |
+|---|---|---|---|---|---|
+| `digital_assets.create` | `Spree::DigitalAssets::Create` | `validate` (V)<br>`after_create` (L) | `digital_asset_create_workflow` | `product:, attributes: {}, seller: nil, submitted_by: nil` | `digital_asset` |
+| `digital_assets.update` | `Spree::DigitalAssets::Update` | `validate` (V)<br>`after_update` (L) | `digital_asset_update_workflow` | `digital_asset:, attributes: {}, seller: nil, submitted_by: nil` | — |
 
 ## exchanges
 
@@ -78,10 +85,9 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 | Workflow key | Class | Hooks | DI key | `perform` keywords | Extra readers |
 |---|---|---|---|---|---|
 | `fulfillments.cancel` | `Spree::Fulfillments::Cancel` | `validate` (V)<br>`after_cancel` (L) | `fulfillment_cancel_workflow` | `fulfillment:, notify_provider: true` | — |
-| `fulfillments.create` | `Spree::Fulfillments::Create` | `validate` (V)<br>`get_provider_data` (C)<br>`after_create` (L) | `fulfillment_create_workflow` | `order:, stock_location:, items: nil, tracking: nil, delivery_method: nil, cost: nil, status: nil, metadata: nil` | `fulfillment`, `provider_data` |
+| `fulfillments.create` | `Spree::Fulfillments::Create` | `validate` (V)<br>`get_provider_data` (C)<br>`after_create` (L) | `fulfillment_create_workflow` | `order:, stock_location:, items: nil, source_fulfillment: nil, tracking: nil, delivery_method: nil, cost: nil, status: nil, metadata: nil` | `fulfillment`, `provider_data` |
 | `fulfillments.fulfill` | `Spree::Fulfillments::Fulfill` | `validate` (V)<br>`after_fulfill` (L) | `fulfillment_fulfill_workflow` | `fulfillment:, items: nil, tracking: nil, tracking_carrier: nil, notify_customer: true, force: false` | `fulfillment` |
 | `fulfillments.mark_delivered` | `Spree::Fulfillments::MarkDelivered` | `validate` (V)<br>`after_mark_delivered` (L) | `fulfillment_mark_delivered_workflow` | `fulfillment:, delivered_at: nil, notify_customer: true` | — |
-| `fulfillments.purchase_label` | `Spree::Fulfillments::PurchaseLabel` | `validate` (V)<br>`after_purchase_label` (L) | `fulfillment_purchase_label_workflow` | `fulfillment:` | — |
 | `fulfillments.update` | `Spree::Fulfillments::Update` | `validate` (V)<br>`after_update` (L) | `fulfillment_update_workflow` | `fulfillment: nil, fulfillment_attributes: nil, shipment: nil, shipment_attributes: nil` | `fulfillment` |
 
 ## gift_cards
@@ -90,6 +96,7 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 |---|---|---|---|---|---|
 | `gift_cards.apply` | `Spree::GiftCards::Apply` | `validate` (V)<br>`release_holds` (L)<br>`after_apply` (L) | `gift_card_apply_workflow` | `gift_card:, order:` | `released_holds`, `store_credit`, `payment` |
 | `gift_cards.cancel` | `Spree::GiftCards::Cancel` | `validate` (V)<br>`after_cancel` (L) | `gift_card_cancel_workflow` | `gift_card:` | — |
+| `gift_cards.destroy` | `Spree::GiftCards::Destroy` | `validate` (V)<br>`after_destroy` (L) | `gift_card_destroy_workflow` | `gift_card:` | `released_holds` |
 | `gift_cards.redeem` | `Spree::GiftCards::Redeem` | `validate` (V)<br>`after_redeem` (L) | `gift_card_redeem_workflow` | `gift_card:` | — |
 | `gift_cards.remove` | `Spree::GiftCards::Remove` | `validate` (V)<br>`after_remove` (L) | `gift_card_remove_workflow` | `order:` | — |
 
@@ -115,6 +122,7 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 |---|---|---|---|---|---|
 | `orders.add_item` | `Spree::Orders::AddItem` (twin of `Spree::Carts::AddItem`) | `validate` (V)<br>`after_item_added` (L) | `order_add_item_service` | `order:, **rest` | — |
 | `orders.cancel` | `Spree::Orders::Cancel` | `before_cancel` (V)<br>`after_cancel` (L) | `order_cancel_workflow` | `order:, canceler: nil, canceled_at: nil, reason: nil, note: nil, refund_payments: false, refund_amount: nil, notify_customer: false, restock_items: nil` | — |
+| `orders.complete` | `Spree::Orders::Complete` | `validate` (V) | `order_complete_workflow` | `order:, payment_pending: false, notify_customer: nil, validated: false` | `order_group` |
 | `orders.recalculate` | `Spree::Orders::Recalculate` (twin of `Spree::Carts::Recalculate`) | `set_promotion_context` (C)<br>`after_recalculate` (L) | — | `order:, **rest` | — |
 | `orders.recalculate_totals` | `Spree::Orders::RecalculateTotals` (twin of `Spree::Carts::RecalculateTotals`) | `set_tax_line_context` (C) | `order_recalculate_totals_workflow` | `order:, resum_only: false` | — |
 | `orders.upsert_items` | `Spree::Orders::UpsertItems` (twin of `Spree::Carts::UpsertItems`) | `validate` (V)<br>`after_items_upserted` (L) | `order_upsert_items_workflow` | `order:, **rest` | — |
@@ -150,12 +158,12 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 | `products.activate` | `Spree::Products::Activate` | `validate` (V)<br>`after_activate` (L) | `product_activate_workflow` | `product:` | — |
 | `products.approve` | `Spree::Products::Approve` | `validate` (V)<br>`after_approve` (L) | `product_approve_workflow` | `product:, reviewer: nil, note: nil, auto: false` | — |
 | `products.archive` | `Spree::Products::Archive` | `validate` (V)<br>`after_archive` (L) | `product_archive_workflow` | `product:` | — |
-| `products.create` | `Spree::Products::Create` | `validate` (V)<br>`after_create` (L) | `product_create_workflow` | `store:, attributes: {}, record: nil` | `product` |
+| `products.create` | `Spree::Products::Create` | `validate` (V)<br>`after_create` (L) | `product_create_workflow` | `store:, attributes: {}, record: nil, seller: nil` (`seller` from 6.2) | `product` |
 | `products.destroy` | `Spree::Products::Destroy` | `validate` (V)<br>`after_destroy` (L) | `product_destroy_workflow` | `product:` | — |
 | `products.draft` | `Spree::Products::Draft` | `validate` (V)<br>`after_draft` (L) | `product_draft_workflow` | `product:` | — |
-| `products.propose` | `Spree::Products::Propose` | `validate` (V)<br>`after_propose` (L) | `product_propose_workflow` | `product:, submitted_by: nil` | — |
+| `products.propose` | `Spree::Products::Propose` | `validate` (V)<br>`after_propose` (L) | `product_propose_workflow` | `product:, submitted_by: nil, reason: nil` | — |
 | `products.reject` | `Spree::Products::Reject` | `validate` (V)<br>`after_reject` (L) | `product_reject_workflow` | `product:, reason: nil, reviewer: nil` | — |
-| `products.update` | `Spree::Products::Update` | `validate` (V)<br>`after_update` (L) | `product_update_workflow` | `product:, attributes: {}` | — |
+| `products.update` | `Spree::Products::Update` | `validate` (V)<br>`after_update` (L) | `product_update_workflow` | `product:, attributes: {}, seller: nil` (`seller` from 6.2) | — |
 
 ## purchase_orders
 
@@ -163,7 +171,7 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 |---|---|---|---|---|---|
 | `purchase_orders.cancel` | `Spree::PurchaseOrders::Cancel` | `validate` (V)<br>`after_cancel` (L) | `purchase_order_cancel_workflow` | `purchase_order:, reason: nil, canceler: nil` | — |
 | `purchase_orders.close` | `Spree::PurchaseOrders::Close` | `validate` (V)<br>`after_close` (L) | `purchase_order_close_workflow` | `purchase_order:, reason: nil` | `purchase_order`, `reason` |
-| `purchase_orders.create` | `Spree::PurchaseOrders::Create` | `validate` (V)<br>`after_create` (L) | `purchase_order_create_workflow` | `store:, supplier:, destination_location:, items: [], currency: nil, expected_at: nil, cancel_by: nil, reference: nil, notes: nil, created_by: nil` | `purchase_order` |
+| `purchase_orders.create` | `Spree::PurchaseOrders::Create` | `validate` (V)<br>`after_create` (L) | `purchase_order_create_workflow` | `store:, supplier:, destination_location:, items: [], currency: nil, expected_at: nil, cancel_by: nil, reference: nil, notes: nil, metadata: nil, created_by: nil` | `purchase_order` |
 | `purchase_orders.mark_draft` | `Spree::PurchaseOrders::MarkDraft` | `validate` (V)<br>`after_mark_draft` (L) | `purchase_order_mark_draft_workflow` | `purchase_order:` | `purchase_order` |
 | `purchase_orders.mark_ordered` | `Spree::PurchaseOrders::MarkOrdered` | `validate` (V)<br>`after_mark_ordered` (L) | `purchase_order_mark_ordered_workflow` | `purchase_order:` | — |
 | `purchase_orders.receive` | `Spree::PurchaseOrders::Receive` | `validate` (V)<br>`before_restock` (L)<br>`after_receive` (L) | `purchase_order_receive_workflow` | `purchase_order:, items: nil, received_at: nil, reference: nil, notes: nil, received_by: nil` | `purchase_order`, `items`, `received_at`, `reference`, `notes`, `received_by` |
@@ -173,7 +181,7 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 
 | Workflow key | Class | Hooks | DI key | `perform` keywords | Extra readers |
 |---|---|---|---|---|---|
-| `refunds.create` | `Spree::Refunds::Create` | `validate` (V)<br>`before_refund` (L)<br>`after_refund` (L) | `refund_create_workflow` | `payment:, amount: nil, reason: nil, refunder: nil, originator: nil, order: nil` | `refund` |
+| `refunds.create` | `Spree::Refunds::Create` | `validate` (V)<br>`before_refund` (L)<br>`after_refund` (L) | `refund_create_workflow` | `payment:, amount: nil, reason: nil, refunder: nil, originator: nil, order: nil, tax_amount: 0` | `refund` |
 
 ## returns
 
@@ -182,9 +190,8 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 | `returns.approve` | `Spree::Returns::Approve` | `validate` (V)<br>`after_approve` (L) | `return_approve_workflow` | `return_record:, approver: nil` | — |
 | `returns.cancel` | `Spree::Returns::Cancel` | `validate` (V)<br>`after_cancel` (L) | `return_cancel_workflow` | `return_record:, reason: nil` | — |
 | `returns.create` | `Spree::Returns::Create` | `validate` (V)<br>`after_create` (L) | `return_create_workflow` | `order:, items:, stock_location: nil, reason: nil, memo: nil, created_by: nil` | `return_record` |
-| `returns.purchase_label` | `Spree::Returns::PurchaseLabel` | `validate` (V)<br>`after_purchase_label` (L) | `return_purchase_label_workflow` | `return_record:` | — |
 | `returns.receive` | `Spree::Returns::Receive` | `validate` (V)<br>`before_restock` (L)<br>`after_receive` (L) | `return_receive_workflow` | `return_record:, items: nil, received_by: nil` | — |
-| `returns.refund` | `Spree::Returns::Refund` | `validate` (V)<br>`before_refund` (L)<br>`after_refund` (L) | `return_refund_workflow` | `return_record:, amount: nil, refund_method: 'original_payment', refunder: nil` | `refunds` |
+| `returns.refund` | `Spree::Returns::Refund` | `validate` (V)<br>`before_refund` (L)<br>`after_refund` (L) | `return_refund_workflow` | `return_record:, amount: nil, refund_method: 'original_payment', refunder: nil, payment: nil, reason: nil` | `refunds` |
 
 ## seller_payouts
 
@@ -207,7 +214,7 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 | Workflow key | Class | Hooks | DI key | `perform` keywords | Extra readers |
 |---|---|---|---|---|---|
 | `seller_transfers.create` | `Spree::SellerTransfers::Create` | `validate` (V)<br>`after_create` (L) | `seller_transfer_create_workflow` | `order:` | `seller_transfer` |
-| `seller_transfers.reverse` | `Spree::SellerTransfers::Reverse` | `validate` (V)<br>`after_reverse` (L) | `seller_transfer_reverse_workflow` | `order:, amount:, refund: nil` | `reversal` |
+| `seller_transfers.reverse` | `Spree::SellerTransfers::Reverse` | `validate` (V)<br>`after_reverse` (L) | `seller_transfer_reverse_workflow` | `order:, amount:, refund: nil, store_credit: nil` (`store_credit` from 6.2) | `reversal` |
 
 ## sellers
 
@@ -236,7 +243,7 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 |---|---|---|---|---|---|
 | `stock_transfers.cancel` | `Spree::StockTransfers::Cancel` | `validate` (V)<br>`after_cancel` (L) | `stock_transfer_cancel_workflow` | `stock_transfer:, on_in_transit: nil, reason: nil, canceler: nil` | — |
 | `stock_transfers.close` | `Spree::StockTransfers::Close` | `validate` (V)<br>`after_close` (L) | `stock_transfer_close_workflow` | `stock_transfer:, reason: nil` | `stock_transfer`, `reason` |
-| `stock_transfers.create` | `Spree::StockTransfers::Create` | `validate` (V)<br>`after_create` (L) | `stock_transfer_create_workflow` | `store:, source_location:, destination_location:, items: [], reference: nil, notes: nil, created_by: nil` | `stock_transfer` |
+| `stock_transfers.create` | `Spree::StockTransfers::Create` | `validate` (V)<br>`after_create` (L) | `stock_transfer_create_workflow` | `store:, source_location:, destination_location:, items: [], reference: nil, notes: nil, metadata: nil, created_by: nil` | `stock_transfer` |
 | `stock_transfers.mark_draft` | `Spree::StockTransfers::MarkDraft` | `validate` (V)<br>`after_mark_draft` (L) | `stock_transfer_mark_draft_workflow` | `stock_transfer:` | `stock_transfer` |
 | `stock_transfers.mark_in_transit` | `Spree::StockTransfers::MarkInTransit` | `validate` (V)<br>`before_unstock` (L)<br>`after_mark_in_transit` (L) | `stock_transfer_mark_in_transit_workflow` | `stock_transfer:, force: false` | — |
 | `stock_transfers.mark_ready` | `Spree::StockTransfers::MarkReady` | `validate` (V)<br>`after_mark_ready` (L) | `stock_transfer_mark_ready_workflow` | `stock_transfer:` | — |
@@ -268,10 +275,28 @@ Verify against your installed version: `Spree.hooks.workflows`, `Spree::<Class>.
 | `invoice_requests.create` | `Spree::InvoiceRequests::Create` | `validate` (V)<br>`after_create` (L) | `invoice_request_create_workflow` | `order:, customer: nil, company_name: nil, tax_id: nil, billing_address_params: nil` |
 | `invoices.create` | `Spree::Invoices::Create` | `validate` (V)<br>`after_create` (L) | `invoice_create_workflow` | `parent:, attributes:, uploaded_by: nil, source: 'uploaded', issuer: nil` |
 | `order_changes.begin` | `Spree::OrderChanges::Begin` | `after_begin` (L) | `order_change_begin_workflow` | `order:, requested_by: nil, post_sale_record: nil, metadata: {}` |
-| `order_changes.add_action` | `Spree::OrderChanges::AddAction` | `validate` (V) | `order_change_add_action_workflow` | `order_change:, kind:, …` |
+| `order_changes.add_action` | `Spree::OrderChanges::AddAction` | `validate` (V) | `order_change_add_action_workflow` | `order_change:, kind:, line_item:, variant:, quantity:, fulfillment:, delivery_method:, discount:, label:, value:, value_type:, amount:, metadata: {}`; from 6.2 also `fee:, fee_kind:, extension_attributes: {}` |
 | `order_changes.request` | `Spree::OrderChanges::Request` | `after_request` (L) | `order_change_request_workflow` | `order_change:` |
 | `order_changes.confirm` | `Spree::OrderChanges::Confirm` | `before_confirm` (L, can still refuse)<br>`after_confirm` (L) | `order_change_confirm_workflow` | `order_change:, confirmed_by: nil` |
 | `order_changes.cancel` | `Spree::OrderChanges::Cancel` | `after_cancel` (L) | `order_change_cancel_workflow` | `order_change:, canceled_by: nil` |
 | `payment_sessions.return_payment` | `Spree::PaymentSessions::ReturnPayment` | `after_return` (L) | `payment_session_return_payment_workflow` | `payment_session:, reason: nil` |
 
 Create categories and collections through `categories.create` / `collections.create` (`Spree.category_create_workflow`, `Spree.collection_create_workflow`): they publish the record on every active channel, which a bare `create!` does not. To settle an order change's balance, subscribe to the `order_change.confirmed` event instead of using a hook.
+
+## Added in Spree 6.2
+
+| Workflow key | Class | Hooks | DI key | `perform` keywords |
+|---|---|---|---|---|
+| `companies.add_member` | `Spree::Companies::AddMember` | `validate` (V)<br>`after_add` (L) | `company_add_member_workflow` | `company:, email: nil, customer: nil, role: nil, inviter: nil, metadata: nil, require_acceptance: false` |
+| `companies.approve` | `Spree::Companies::Approve` | `validate` (V)<br>`after_approve` (L) | `company_approve_workflow` | `company:` |
+| `companies.close` | `Spree::Companies::Close` | `validate` (V)<br>`after_close` (L) | `company_close_workflow` | `company:` |
+| `companies.deny` | `Spree::Companies::Deny` | `validate` (V)<br>`after_deny` (L) | `company_deny_workflow` | `company:` |
+| `companies.suspend` | `Spree::Companies::Suspend` | `validate` (V)<br>`after_suspend` (L) | `company_suspend_workflow` | `company:` |
+| `companies.change_member_role` | `Spree::Companies::ChangeMemberRole` | `validate` (V)<br>`after_change` (L) | `company_change_member_role_workflow` | `membership:, role:, actor: nil` |
+| `companies.register` | `Spree::Companies::Register` | `validate` (V)<br>`after_register` (L) | `company_register_workflow` | `store:, customer:, name:, registration: nil, metadata: nil, custom_fields: nil, tax_identifiers: nil` |
+| `companies.remove_member` | `Spree::Companies::RemoveMember` | `validate` (V)<br>`after_remove` (L) | `company_remove_member_workflow` | `membership:, actor: nil` |
+| `company_invitations.accept` | `Spree::CompanyInvitations::Accept` | `validate` (V)<br>`after_accept` (L) | `company_invitation_accept_workflow` | `invitation:, customer: nil, customer_attributes: nil` |
+| `customers.confirm_email` | `Spree::Customers::ConfirmEmail` | `after_confirm` (L) | `customer_confirm_email_workflow` | `customer:, email:` |
+| `tax_exemption_certificates.revoke` | `Spree::TaxExemptionCertificates::Revoke` | `validate` (V)<br>`after_revoke` (L) | `tax_exemption_certificate_revoke_workflow` | `certificate:` |
+| `tax_exemption_certificates.submit` | `Spree::TaxExemptionCertificates::Submit` | `validate` (V)<br>`after_submit` (L) | `tax_exemption_certificate_submit_workflow` | `company:, customer:, attributes:, document_signed_id: nil` |
+| `tax_exemption_certificates.withdraw` | `Spree::TaxExemptionCertificates::Withdraw` | `validate` (V)<br>`after_withdraw` (L) | `tax_exemption_certificate_withdraw_workflow` | `certificate:` |

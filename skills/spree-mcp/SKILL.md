@@ -65,7 +65,7 @@ Keep `--callback-port 3118`. The store only accepts the exact callback port it r
 
 ## Using the tools (when you are the agent)
 
-111 tools ship with Spree 6.1: 17 general tools plus one tool per Admin API action. From 6.1 every tool has a readable title, such as "Cancel an order". Only the ones the grant allows are listed. The full list is at `https://spreecommerce.org/docs/developer/mcp/tools`.
+Spree ships about 20 general tools plus one tool per Admin API action, over 100 in all. From 6.1 every tool has a readable title, such as "Cancel an order". Only the ones the grant allows are listed. The full list is at `https://spreecommerce.org/docs/developer/mcp/tools`.
 
 ### Reading
 
@@ -92,7 +92,7 @@ For numbers (revenue, orders, units, "last month in Germany"), call `describe_re
 
 | Job | Tool |
 |---|---|
-| Create, change or delete any of 48 record kinds | `create_resource`, `update_resource`, `delete_resource` |
+| Create, change or delete most kinds of record (more than 40) | `create_resource`, `update_resource`, `delete_resource` |
 | Set which products a category, collection, catalog or price list holds | `curate_products` |
 | Set on-hand counts (absolute `count_on_hand` or signed `adjustment`, with a `reason`) | `set_stock` |
 | Add an image to a product | `upload_file` → `media_create` with the returned ID |
@@ -113,7 +113,7 @@ Rules for the generic writes:
 - **Every write is confirmed by the client.** Uploads, imports and exports are marked non-destructive (`additive`). Deletes, refunds, cancels and status changes are marked destructive.
 - **Errors are instructions.** A refused call returns `{ error: "…" }` naming the fix, such as the accepted types, the parent to use or the missing field. Read it and retry with the fix rather than giving up.
 
-Tool names and argument names from 6.0.0 (`fulfillments_create`, `refunds_create`, `variants_create`, …) still answer in 6.1 and say what to send instead; they are removed in 6.3. New code should use `create_resource`.
+Tool names and argument names from 6.0 (`fulfillments_create`, `refunds_create`, `variants_create`, …) still answer and say what to send instead; they are removed in 6.3. New code should use `create_resource`.
 
 ## Adding tools
 
@@ -211,7 +211,7 @@ Spree.admin_agent_tools << 'MyShop::AgentTools::SupplierStock'
 
 - `tool_name`, `description`, `permission`, and `param name, type:, description:, required:, items:`. Types are `:string` (the default), `:integer`, `:number`, `:boolean`, `:object` and `:array`.
 - **Register by name (a string), not by class.** Edits to the description or params then take effect on the next request without a restart.
-- `audience :admin` is the default. Storefront tools use `audience :store` and go in `Spree.store_agent_tools`, which has no client yet. Registering a tool on the wrong surface raises.
+- `audience :admin` is the default, and from 6.2 the only value: any other raises. Shoppers' assistants use the store MCP server, which the storefront mounts at `/mcp` with the `@spree/mcp` package.
 
 **Tools that change data:**
 
@@ -247,7 +247,6 @@ end
 - **An endpoint that isn't a tool** is usually one of these: its spec is missing or not regenerated (`openapi/admin.yaml` not committed), it's plain CRUD, it's a read that didn't opt in, it was opted out, or its controller serves credential records.
 - **An extension's gemspec must ship `openapi/*.yaml`.** A `git ls-files` gemspec already does. A hand-listed `s.files` needs `'openapi/*.yaml'` added, or the tools disappear once the gem is installed.
 - **A tool with a blank `permission` is offered to everyone.** Gate it per record inside `call`, as the generic tools do.
-- The `spree_mcp` gem README still says the endpoint takes a secret key. It doesn't: since 6.0.3 it's OAuth only (`McpController#authenticate_admin!`).
 
 ## Where to read further
 

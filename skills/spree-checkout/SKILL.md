@@ -48,9 +48,11 @@ Built-in advisory requirements (reported on every cart read):
 | `payment_required` | `payment` | Valid payments don't cover `amount_due_at_checkout` |
 | `po_number_required` | `address` | The buyer's company requires a PO number (staff-keyed carts exempt) |
 | `order_minimum_not_met` | `cart` | Below the B2B order minimum |
+| `company_unavailable` | `address` | The buyer no longer belongs to the company the cart names (6.1) |
+| `gift_card_paid_with_balance` | `payment` | A gift card or store credit is applied to a cart that buys a gift card (6.1) |
 | `custom_field_required` | `payment` (order field), `cart` (line item field) | A required custom field the shopper fills in has no value (6.1). `field` is the definition's `full_key`; a line item field also names the line in `line_item_id` |
 
-Completion-only checks (`call(completion: true)`, run inside `Carts::Complete` because they load every line item): `out_of_stock`, `discontinued`, `quantity_rule_violated`, `not_orderable` (all `step: 'cart'`), and `guest_checkout_not_allowed`.
+Completion-only checks (`call(completion: true)`, run inside `Carts::Complete` because they load every line item): `out_of_stock`, `discontinued`, `quantity_rule_violated`, `not_orderable` (all `step: 'cart'`), `payment_method_unavailable` (6.1) and `guest_checkout_not_allowed`. From 6.2 `quantity_rule_violated` and `not_orderable` are reported on every cart read too, with the line in `line_item_id`, and completion also checks the company of a store that requires one: `company_selection_required`, `company_activation_required`, `email_confirmation_required`.
 
 **An empty `requirements` array does not guarantee completion will succeed.** Treat a failed completion as a normal path.
 
@@ -304,7 +306,7 @@ Every write returns the whole cart with fresh totals and `requirements` — neve
 
 1. **Read `cart.requirements`** (`spree console`: `Spree::Checkout::Requirements.new(cart).call(completion: true)`). The completion-only set adds stock/discontinued/quantity-rule/guest-policy failures.
 2. `completion_in_progress` / `409` → another attempt holds `completing_at` (TTL 5 min). Retry; don't clear it by hand while a payment may be in flight.
-3. `payment_required` though the customer paid → a gift card or store credit was removed: **any item change runs `Spree::Carts::Recalculate`, which unapplies gift cards and checkout store credit**. Re-apply after editing items.
+3. `payment_required` though the customer paid → store credit was removed: **any item change runs `Spree::Carts::Recalculate`, which removes store credit applied at checkout**. Re-apply it after editing items. A gift card stays and is resized to the new total.
 4. `coupon_code_unavailable` → the cart no longer holds its single-use batch code (another cart took it over, or an order used it). The next cart read drops it with a warning; the shopper re-reviews the total (see `spree-promotions`).
 5. `delivery_method_required` with no rates → the address has no matching delivery zone; `cart.warnings` carries `delivery_unavailable` per item.
 6. A custom requirement never clears → your `satisfied:` lambda reads data the storefront never writes, or the custom field it names doesn't exist in this environment. `custom_field_required` never clears → the storefront does not send the field (`custom_fields: [{ key, value }]` on the cart or the item), or the definition is not `storefront_writable`.

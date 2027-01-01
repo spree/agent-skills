@@ -51,7 +51,7 @@ GET    /orders/{id}                   → order by or_ id, OR by the original ca
 
 - After completion, `GET /carts/{id}` returns **404** (`cart_not_found`), because completed carts drop out of cart lookups. Read the result with `GET /orders/{cart_id}`. The order endpoint accepts the cart's prefixed ID and resolves it to the order created from it (`order.cart_id`). Guests keep using the same `X-Spree-Token`.
 - `POST /carts/{id}/complete` is safe to retry: if a payment webhook already completed the cart, the retry returns the existing order.
-- **`requirements[]`** on the cart lists what still blocks completion, as `{ step, field, code, message }` (e.g. `{ "step": "delivery", "field": "delivery_method", "code": "delivery_method_required" }`). Steps are only advisory; completion is the one hard gate. Drive the checkout UI from `requirements`, not from a state name. See `spree-checkout`.
+- **`requirements[]`** on the cart lists what still blocks completion, as `{ step, field, code, message }` (e.g. `{ "step": "delivery", "field": "shipping_method", "code": "delivery_method_required" }`; match on `code`, because this `field` keeps its old name until 6.5). Steps are only advisory; completion is the one hard gate. Drive the checkout UI from `requirements`, not from a state name. See `spree-checkout`.
 - **A cart ships only inside its market (6.1).** A shipping address in a country the cart's market does not sell to answers `422` with `ship_address_outside_market` in `details.code`. Send `market_id` in the same update to move the cart. Sending the market's `currency` instead works only when no other market uses that currency.
 - Carts, registration and the account accept `custom_fields: [{ key, value }]` for fields marked `storefront_writable`, and cart items accept `custom_fields` and a gift card `recipient` (6.1). `GET /custom_field_definitions?q[resource_type_eq]=order` lists the writable fields.
 - Coupons: `POST /carts/{id}/discount_codes { code }`. Both carts and orders expose `coupon_code`.
@@ -62,7 +62,7 @@ GET    /orders/{id}                   → order by or_ id, OR by the original ca
 - `status` (Admin API): `draft` | `placed` | `canceled`. Filter with `q[status_eq]=placed`.
 - `payment_status`: `none`, `authorized`, `partially_paid`, `paid`, `partially_refunded`, `refunded`, `overcharged`, `voided`.
 - `fulfillment_status`: `unfulfilled`, `partial`, `fulfilled`, `delivered`, `backorder`, `canceled` (legacy `pending` / `ready` / `shipped` can appear on migrated orders).
-- Totals: `item_total`, `delivery_total`, `discount_total`, `tax_total` (`included_`/`additional_`), `fee_total`, `gift_card_total`, `store_credit_total`, `total`, `amount_due`, each paired with `display_*`.
+- Totals: `item_total`, `delivery_total`, `discount_total`, `tax_total` (`included_`/`additional_`), `fee_total`, `gift_card_total`, `store_credit_total`, `total`, `amount_due`. The Store API also returns a deprecated `display_*` copy of each (removed in 6.5); the Admin and Seller APIs have none.
 - `withdrawal_period_ends_at` / `within_withdrawal_period` (EU right of withdrawal).
 - New in the Store API in 6.1: orders return `manual_discounts`, payments return `failure_category`, variants return `barcode`. An order's `payments` list every attempt, a declined card among them as a `failed` payment.
 - `market_id`, `channel_id` and `currency` are accepted on Admin API order **create** only (6.1). An update that sends them answers `200` and ignores them. Create a new order to sell in another market, channel or currency.
@@ -72,9 +72,9 @@ There is no `state`, `payment_state` or `shipment_state`, and no `ship_total`/`p
 ## Admin API
 
 **Secret key** (integrations): `X-Spree-Api-Key: sk_…`. The key selects its store.
-**JWT** (people): `POST /api/v3/admin/auth/login { email, password }` (or `{ provider, … }` for SSO). The response body is `{ token, user }`. The refresh token is set as an **HttpOnly cookie** scoped to `/api/v3/admin/auth`, and `POST /auth/refresh` takes no body. Admin JWTs expire after 5 minutes by default. For multi-store hosts, send `X-Spree-Store-Id`.
+**JWT** (people): `POST /api/v3/admin/auth/login { email, password }` (or `{ provider, … }` for SSO). The response body is `{ token, user }`. The refresh token is set as an **HttpOnly cookie** scoped to `/api/v3/admin/auth`, and `POST /auth/refresh` takes no body. Admin JWTs expire after 5 minutes by default. Send the store's ID in `X-Spree-Store-Id`, as the Admin SDK does; without it the default store is used.
 
-If a request carries both credentials, the JWT wins.
+Send one credential, not both: a secret key's scopes are checked even when a JWT is present, and the JWT's user is then checked too.
 
 ### Permissions
 
@@ -100,7 +100,7 @@ Staff roles are data (`/api/v3/admin/roles`). See `spree-auth-permissions`.
 
 ### Product status
 
-To change one product's status, use `PATCH /products/{id}/activate`, `/archive` or `/draft` (6.0.3+). Each runs the status workflow and emits the matching product event, so webhook subscribers hear about it.
+To change one product's status, use `PATCH /products/{id}/activate`, `/archive` or `/draft`. Each runs the status workflow and emits the matching product event, so webhook subscribers hear about it.
 
 - These actions refuse a product that's awaiting a marketplace review. Move those with `approve`/`reject`.
 - For many products, `POST /products/bulk_status_update { ids, status }` writes the status column directly and skips products in review.
@@ -166,13 +166,13 @@ Lists return `{ data: [...], meta: { page, limit, count, pages, from, to, in, pr
 
 The allowlists are narrowed per audience (Ransack `auth_object`: `nil` for Admin, `:store`, `:seller`):
 
-- **Store API** follows only a model's `storefront_ransackable_associations` (products: `tags`, `categories`; empty for every other model). From 6.1 conditions on the `collections` association (`q[collections_id_eq]` and similar) are not accepted: filter products by collection with `q[in_collection]`, the only collection filter, which matches only collections published on the request's channel. `q[in_category]`, `q[in_categories]` and conditions on `categories` skip categories that are not published on the channel. The Store API also drops the model's `private_ransackable_attributes[:store]` (e.g. order `email`, `considered_risky`, `coupon_code` and the `search`/`multi_search` scopes; variant `cost_price`; store credit `memo`).
-- **Seller API** follows no associations and drops `private_ransackable_attributes[:seller]` (order `email`, `considered_risky`, `coupon_code`; plus the `search`/`multi_search` scopes).
+- **Store API** follows only a model's `storefront_ransackable_associations` (products: `tags`, `categories`; empty for every other model). From 6.1 conditions on the `collections` association (`q[collections_id_eq]` and similar) are not accepted: filter products by collection with `q[in_collection]`, the only collection filter, which matches only collections published on the request's channel. `q[in_category]`, `q[in_categories]` and conditions on `categories` skip categories that are not published on the channel. The Store API also drops the model's `private_ransackable_attributes[:store]` and `private_ransackable_scopes[:store]` (e.g. order `email`, `considered_risky`, `coupon_code` and the `search` scope; variant `cost_price`; store credit `memo`).
+- **Seller API** follows no associations and drops `private_ransackable_attributes[:seller]` (order `email`, `considered_risky`, `coupon_code`; plus the `search` scope).
 - **Admin API** gets the full allowlist. So `Spree.ransack.add_association(Spree::Product, :brand)` makes `q[brand_name_eq]` work for staff only — to let shoppers filter through it too, add `Spree::Product.storefront_ransackable_associations |= %w[brand]` (only for associations whose data the storefront may see). Attributes added with `add_attribute` reach every audience unless listed as private.
 
 ### Addresses
 
-Use `first_name`, `last_name`, `address1`, `city`, `postal_code`, `country_code` (ISO2), `state_code`. On carts, `use_shipping: true` copies shipping to billing. `country_iso`/`state_abbr` still appear in responses but are deprecated.
+Use `first_name`, `last_name`, `address1`, `city`, `postal_code`, `country_code` (ISO2), `state_code`. On carts, `use_shipping: true` copies shipping to billing. `country_iso`/`state_abbr` still appear in Store API responses but are deprecated (removed in 6.5).
 
 ### Rich text
 
@@ -180,14 +180,14 @@ Rich-text attributes come back twice: `description` as plain text and `descripti
 
 ### Money
 
-Amounts are decimal **strings** (`"29.99"`), each paired with a `display_*` formatted string. When prices are hidden they're `null`. On writes, prices are arrays: `"prices": [{ "currency": "USD", "amount": "29.99" }]`.
+Amounts are decimal **strings** (`"29.99"`). Format them in the client with `formatMoney(amount, currency, locale)` from `@spree/sdk` (or `@spree/core`, 6.1); the Store API's `display_*` strings are deprecated and removed in 6.5. When prices are hidden they're `null`. On writes, prices are arrays: `"prices": [{ "currency": "USD", "amount": "29.99" }]`.
 
 ### Idempotency
 
 Send `Idempotency-Key: <uuid>` (max 255 chars) on POST/PUT/PATCH/DELETE. For 24 hours a retry with the same key and body replays the stored response (header `Idempotent-Replayed: true`). Reusing a key with a different body returns 422 `idempotency_key_reused`. The SDKs and the CLI add the key automatically.
 
 - **A retry while the first attempt is still running gets `409` `idempotency_key_in_progress` with a `Retry-After` header (6.1).** The operation never runs twice at once. Wait the seconds in `Retry-After` and send the same request again: once the first attempt has finished, the retry receives its response if that response was cached (next point), and runs the request itself if it was not. The SDKs do this for you. A client of your own that retries writes must do the same, and must not treat this `409` as a failure.
-- Only a final answer is cached. `5xx`, `429`, `425`, and the `409`s `cart_already_updated` and `completion_in_progress` are not, so a retry with the same key runs the request again.
+- Only a final answer is cached. `5xx`, `429`, `425`, and the `409`s `cart_already_updated` and `completion_in_progress` are not (from 6.2 neither are `401` and `cart_changed`, among others), so a retry with the same key runs the request again.
 - Retry with the same credentials as the first attempt: a cached response is returned only to the caller that produced it (customer JWT, cart token or secret key). A publishable key alone identifies nobody, so the key has no effect on such a request: nothing is cached and no `409` is given. That is the case for a guest's `POST /carts`, where a concurrent retry can leave a second, empty cart.
 
 ## Errors
@@ -204,7 +204,7 @@ Send `Idempotency-Key: <uuid>` (max 255 chars) on POST/PUT/PATCH/DELETE. For 24 
 | 410 | `api_version_removed` — a call to `/api/v1` or `/api/v2` (6.1) |
 | 403 | `access_denied` (`details.required_scope` / `required_permission`), `channel_mismatch` |
 | 404 | `record_not_found`, `cart_not_found`, `order_not_found`, `line_item_not_found`, `variant_not_found` |
-| 422 | `validation_error` (per-attribute `details`, with `base` for form-level errors), `cart_cannot_complete`, `insufficient_stock`, `payment_failed`, `idempotency_key_reused` |
+| 422 | `validation_error` (per-attribute `details`, with `base` for form-level errors), `cart_cannot_complete`, `insufficient_stock`, `payment_failed`, `payment_returned` (6.1: the cart can't be completed and the money is going back), `idempotency_key_reused` |
 | 413 | `request_too_large` (body > `max_request_body_size`, 100 KB) |
 | 429 | `rate_limit_exceeded` |
 
@@ -256,5 +256,5 @@ How to write the specs is in `spree-resource` § Documenting endpoints.
   - **Admin and Seller:** the `spree-docs` MCP server mounts `/openapi/api-reference/{admin,seller}.yaml`. GitHub has `docs/api-reference/{admin,seller}.yaml` at your Spree tag.
 - Store API guides: `node_modules/@spree/docs/dist/api-reference/store-api/` (authentication, localization, idempotency, rate limiting, querying, relations)
 - Admin API guides: `node_modules/@spree/docs/dist/api-reference/admin-api/` (authentication, errors, querying)
-- Webhooks: `node_modules/@spree/docs/dist/api-reference/webhooks/` (receiving, signatures, TypeScript types, every event payload); `api-reference/webhooks-events.md` in `@spree/docs` 6.1.0 and older
+- Webhooks: `node_modules/@spree/docs/dist/api-reference/webhooks/` (receiving, signatures, TypeScript types, every event payload); `api-reference/webhooks-events.md` in older `@spree/docs` releases
 - Related skills: `spree-auth-permissions`, `spree-typescript-sdk`, `spree-cli`, `spree-resource` (add + document endpoints), `spree-mcp` (AI agents), `spree-checkout`, `spree-marketplace` (Seller API), `spree-events-webhooks`.

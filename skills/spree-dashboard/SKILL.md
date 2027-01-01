@@ -40,7 +40,7 @@ From 6.1 `@spree/dashboard` and `@spree/seller-dashboard` need `@tanstack/react-
 | `@spree/dashboard-core` | Framework: registries, `defineDashboardPlugin`, providers/hooks (`useAuth`, `usePermissions`, `useStore`), `adminClient`, `ResourceTable`, `PageHeader`, `Slot`. |
 | `@spree/dashboard` | The app shell (routes, resource pages, locales) **and** a facade re-exporting both packages above. |
 
-In the host app, always `import { … } from '@spree/dashboard'`. Only a distributed plugin imports `-core`/`-ui` directly, and then only from their package entry points, never deep file paths. The packages ship source, and a deep import makes Vite leave a CommonJS dependency unconverted in an installed app, so the dashboard dies before rendering (1.0.0-beta.4's setup screen hit exactly this). Full list: [references/public-api.md](references/public-api.md).
+In the host app, always `import { … } from '@spree/dashboard'`. Only a distributed plugin imports `-core`/`-ui` directly, and then only from their package entry points, never deep file paths. The packages ship source, and a deep import makes Vite leave a CommonJS dependency unconverted in an installed app, so the dashboard dies before rendering. Full list: [references/public-api.md](references/public-api.md).
 
 ### Where code goes (starter convention)
 
@@ -81,6 +81,7 @@ defineDashboardPlugin({
 | `tables` | `{ products: { add, update, remove } }` column mutations |
 | `formFields` | `{ product: [{ name, from }] }` extension fields on built-in forms |
 | `customFieldComponents` | `{ 'namespace.key': Component }` custom widgets for custom field definitions |
+| `errorReporters` | `{ id: reporter }` — forwards dashboard errors to an error-tracking service |
 
 Registries are module singletons. Keys/ids must be unique (including against built-ins) — duplicates **throw at boot**; the facade collects every error and rethrows once (`AggregateError`). Each registry also has an imperative API (`nav.add`, `registerSlot`, `tables.products.addColumn`, …) — use it for fine control or strongly typed slots.
 
@@ -99,7 +100,7 @@ nav.add({ key: 'onboarding', label: 'Onboarding', path: '/onboarding',
 ```
 
 - `NavEntry`: `key`, `label` | `labelKey`, `path` (required, leading `/`), `icon`, `section` (`'main'`|`'bottom'`), `position`, `subject` + `action` (default `'read'`), `if`, `badge`, `children`.
-- Built-in top-level keys/positions: `getting-started` 50, `home` 100, `orders` 200, `products` 300, `inventory` 350, `customers` 400, `sellers` 450, `loyalty` 475, `promotions` 500, `reports` 600, `settings` (bottom). Use 650+ to append.
+- Built-in top-level keys/positions: `home` 100, `orders` 200, `products` 300, `inventory` 350, `customers` 400, `companies` 425, `sellers` 450, `loyalty` 475, `promotions` 500, `reports` 600, `settings` (bottom). Use 650+ to append.
 - `update(parent, { children })` **replaces** children — use `addChild` / `addChildren` to nest under a built-in menu.
 - Prefer `labelKey` over `label: i18n.t(...)`: a literal label is frozen at registration and won't follow a language switch.
 - Settings groups: `store`, `selling`, `shipping`, `marketplace`, `team`, `developer`. Settings paths are prefixed with `/$storeId/settings`. New group: `settingsNavGroups: [{ key: 'integrations', labelKey: '…', position: 700 }]`, then `settingsNav: [{ key: 'erp', label: 'ERP', path: '/erp', group: 'integrations', subject: 'Spree::Store', action: 'update' }]` (`comingSoon: true` shows a disabled "Soon" entry).
@@ -134,7 +135,7 @@ registerSlot<{ product: Product }>('product.form_sidebar', { id: 'acme-brand-car
 
 - The component receives only the slot's context (`{ product }`, `{ order }`, `{ resource }`, …). Ambient `permissions/store/user` are **not** injected yet — call `usePermissions()`, `useStore()`, `useAuth()`. The entry `if` sees only the slot context.
 - `as never` is expected with the facade (slot map is type-erased); use `registerSlot<Ctx>` for type safety. `removeSlot(name, id)` / `updateSlot(name, id, patch)` alter any entry, including another plugin's.
-- Main slots: `page.actions`, `page.actions_dropdown`, `page.tabs`, `product|category|collection|order|customer.form_sidebar`, `cart.main|sidebar` (6.1, the read-only cart page under Orders → Carts), `store.form_main`, `company.form_main|form_sidebar`, `seller.form_main|form_sidebar`, and per-type editor slots (`payment_method.form.<type>`, `promotion.rule_form.<type>`, …). Full catalog with contexts: [references/slots.md](references/slots.md).
+- Main slots: `page.actions`, `page.actions_dropdown`, `page.tabs`, `product|category|collection|order|customer.form_main|form_sidebar`, `cart.main|sidebar` (6.1, the read-only cart page under Orders → Carts), `store.form_main`, `company.form_main|form_sidebar`, `seller.form_main|form_sidebar`, `<resource>.form_fields` in the create and edit sheets (markets, tax rates, channels, …), and per-type editor slots (`payment_method.form.<type>`, `promotion.rule_form.<type>`, …). Full catalog with contexts: [references/slots.md](references/slots.md).
 
 ## Tables
 
@@ -148,7 +149,7 @@ tables.orders.addColumn({ key: 'channel_id', label: 'Channel', displayable: fals
   filterOptions: [{ value: 'ch_web', label: 'Web' }] })            // filter-only entry
 ```
 
-- `ColumnDef`: `key`, `label`, `render`, `className`, `default` (visible by default), `sortable`, `filterable`, `filterType` (`string` default | `boolean` | `number` | `currency` | `date` | `enum` + `filterOptions` | `resource` + `filterResource { queryKey, search, hydrate, getOptionLabel }` | `tags` + `taggableType`), `ransackAttribute`, `displayable`, `expand`, `quickFilter`.
+- `ColumnDef`: `key`, `label`, `render`, `className`, `default` (visible by default), `sortable`, `filterable`, `filterType` (`string` default | `boolean` | `number` | `currency` | `date` | `enum` + `filterOptions` | `resource` + `filterResource { queryKey, search, hydrate, getOptionLabel }` | `tags` + `taggableType` | `locale`), `ransackAttribute`, `displayable`, `expand`, `quickFilter`.
 - Sorting/filtering run server-side through Ransack — the attribute must be in the model's `whitelisted_ransackable_attributes`, or the request fails.
 - Mutations against a table not registered yet (built-ins register when their page first loads) are queued and replayed — safe even for optional features. Built-in table keys include `products`, `orders`, `customers`, `promotions`, `collections`, `stock-levels`, `gift-cards`, `store-credits`, `sellers`, `companies`, `returns`, `price-lists`, …
 - Own list pages: `defineTable<T>('brands', { columns, searchParam, defaultSort, emptyMessage })` + `<ResourceTable tableKey queryKey queryFn searchParams />` (pagination, filter panel, column picker, URL round-trip). From 6.1 `<ResourceTable>` takes `staleTime` (how long a fetched page stays fresh, in milliseconds), and a `boolean` filter column takes `booleanStatuses: { true, false }`, the `StatusBadge` status of each state's dot in the filter controls. `bulkActions` / `rowActions` / `reorder` are props on your own `<ResourceTable>` — you cannot inject them into built-in tables.
@@ -156,7 +157,7 @@ tables.orders.addColumn({ key: 'channel_id', label: 'Channel', displayable: fals
 ## Form fields and custom-field widgets
 
 - **Custom field definitions** (no code) already render in the Custom Fields card and save with the form. Swap one definition's widget: `customFieldComponents: { 'specs.color': ColorInput }` (props: `id`, `ariaLabel`, `value`, `onChange`, `definition`).
-- **Real column** on a built-in form: `formFields: { product: [{ name: 'lead_time_days', from: (p) => p?.lead_time_days ?? null }] }` + a slot widget binding the input with `useHostForm()` (`form.register(...)` or `<Controller control={form.control}>`). It hydrates, arms Save, ships in the page's PATCH, and shows server 422s inline. Host forms: `product`, `category`, `collection`, `store`. Never render a nested `<form>`; on order/customer pages use `useOptionalHostForm()` and save yourself.
+- **Real column** on a built-in form: `formFields: { product: [{ name: 'lead_time_days', from: (p) => p?.lead_time_days ?? null }] }` + a slot widget binding the input with `useHostForm()` (`form.register(...)` or `<Controller control={form.control}>`). It hydrates, arms Save, ships in the page's PATCH, and shows server 422s inline. Host forms: `product`, `category`, `collection`, `store`, `catalog`, `price_list`, `promotion`, `media`, and the create and edit sheets (see [references/slots.md](references/slots.md)). Never render a nested `<form>`; on order/customer pages use `useOptionalHostForm()` and save yourself.
 - **The product form field `product_publications` is `publications` from 6.1.** A slot widget or plugin that reads or writes that form field must use the new name.
 - `CustomFieldInput` (6.1) renders the input for one custom field value, picked by its field type; `CustomFieldRowLayout` is its label, input and error.
 
@@ -275,7 +276,7 @@ defineDashboardPlugin({
 })
 ```
 
-`LeadTimeCard` uses `useHostForm<{ lead_time_days: number | null }>()` and `form.register('lead_time_days', { setValueAs: (v) => (v === '' || v == null ? null : Number(v)) })`. The form `name`, serializer attribute and permitted attribute must be the same string. Verify the backend first: `spree api patch products/prod_… --data '{"lead_time_days":14}'` and `spree api get "products?q[lead_time_days_gt]=7&sort=-lead_time_days"`. Custom Admin controllers use `resource_permitted_attributes` instead (see `spree-resource`, `spree-model-extensions`).
+`LeadTimeCard` uses `useHostForm<{ lead_time_days: number | null }>()` and `form.register('lead_time_days', { setValueAs: (v) => (v === '' || v == null ? null : Number(v)) })`. The form `name`, serializer attribute and permitted attribute must be the same string. Verify the backend first: `spree api patch products/prod_… --data '{"lead_time_days":14}'` and `spree api get products -q lead_time_days_gt=7 --sort -lead_time_days`. Custom Admin controllers declare the field in `request_params` instead (see `spree-resource`, `spree-model-extensions`).
 
 ## Theming
 
@@ -349,7 +350,7 @@ For the full 5.x → 6 migration, see `spree-upgrade-5-to-6`.
 - **Frozen labels:** `label: i18n.t(...)` doesn't follow language switches; use `labelKey`.
 - **Nested `<form>` inside a host-form slot** breaks the page's Save. Use `useHostForm()`.
 - **Never embed an SDK entity type in form-values types** — RHF walks nested keys and the TS compiler blows up; map to a flat values type.
-- **Don't loosen the dashboard's dependency pins.** `@spree/dashboard-ui` compiles into your app, so its dependencies are pinned exactly (`@base-ui/react` 1.8.0, `recharts` 3.10.1, …) to what Spree tested. A newer Base UI floating in (via an override, a caret range, or dashboard packages older than 1.0.0-beta.7) fails before the first render with a `SyntaxError` about `useSyncExternalStore`. Upgrade the `@spree/dashboard*` packages together rather than bumping Base UI yourself.
+- **Don't loosen the dashboard's dependency pins.** `@spree/dashboard-ui` compiles into your app, so its dependencies are pinned exactly (`@base-ui/react` 1.8.0, `recharts` 3.10.1, …) to what Spree tested. A newer Base UI floating in (via an override or a caret range) fails before the first render with a `SyntaxError` about `useSyncExternalStore`. Upgrade the `@spree/dashboard*` packages together rather than bumping Base UI yourself.
 - **Don't reach into backend code.** A missing endpoint is added to the Admin API first (`spree-resource`, `spree-api-v3`).
 
 ## Where to read further

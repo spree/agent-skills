@@ -9,12 +9,12 @@ The packages carry the Spree version (`6.1.x` with Spree 6.1). Anything not list
 | Kind | Exports |
 |---|---|
 | Plugin facade | `defineDashboardPlugin` (also at `@spree/dashboard-core/plugin`) |
-| Registries | `nav`, `settingsNav`, `pluginRoutes`, `matchPluginRoute`, `usePluginRoutes`, `registerSlot`, `removeSlot`, `updateSlot`, `useSlotEntries`, `tables`, `defineTable`, `formFields`, `customFieldComponents` |
+| Registries | `nav`, `settingsNav`, `pluginRoutes`, `matchPluginRoute`, `usePluginRoutes`, `addErrorReporter`, `registerSlot`, `removeSlot`, `updateSlot`, `useSlotEntries`, `tables`, `defineTable`, `formFields`, `customFieldComponents` |
 | Page chrome | `PageHeader`, `PageTabs`, `Slot`, `AppSidebar`, `SettingsSidebar`, `MobileTopBar`, `StoreSwitcher` |
 | Tables | `ResourceTable`, `resourceSearchSchema`, `type ResourceSearch`, `TableToolbar`, `BulkActionBar`, `filtersToRansack` |
-| Form widgets | `StoreDatePicker`, `CountryCombobox`, `CountryStateFields`, `CurrencySelect`, `LocaleSelect`, `MarketCombobox`, `ResourceCombobox`, `ResourceMultiAutocomplete`, `TagCombobox`, `PreferencesForm`, `AddressFormDialog` |
+| Form widgets | `StoreDatePicker`, `CountryCombobox`, `StateCombobox`, `CurrencySelect`, `LocaleSelect`, `MarketMultiCombobox`, `ResourceCombobox`, `ResourceMultiAutocomplete`, `TagCombobox`, `PreferencesForm`, `AddressFormDialog` |
 | Permission | `Can`, `usePermissions`, `Subject`, `Action`, `type SubjectName`, `type ActionName` — customers are `'Spree::Customer'` (`Subject.Customer`); `'Spree::User'` is the pre-6.0 name the API no longer recognizes |
-| Hooks | `useAuth`, `useStore`, `useCommandPalette`, `useGlobalSearch`, `useCountries`, `useCustomFields`, `useDirectUpload`, `useExport`, `useResourceKey`, `useResourceKeyBuilder`, `useResourceMutation`, `useHostForm`, `useOptionalHostForm` |
+| Hooks | `useAuth`, `useStore`, `useCommandPalette`, `useGlobalSearch`, `useCountries`, `useCustomFields`, `useFileUpload`, `useExport`, `useResourceKey`, `useResourceKeyBuilder`, `useResourceMutation`, `useHostForm`, `useOptionalHostForm` |
 | Helpers | `mapSpreeErrorsToForm`, `formatPrice`, `normalizeMoneyInput(raw, locale)` (turns a typed amount into what you save — reads a lone `.`/`,` not followed by three digits as the decimal mark, so `19.50` under `de` isn't saved as 1950), `formatStoreDateTime`, `getInitials`, `blankToNull`, `blankToUndefined`, `withStoreScope`, `resourceKey`, `i18n` |
 | SDK client | `adminClient` (the configured `@spree/admin-sdk` singleton) |
 | Providers | `AuthProvider`, `PermissionProvider`, `StoreProvider` (the shell mounts these; only needed for a custom shell) |
@@ -42,7 +42,7 @@ Other exported subpaths: `@spree/dashboard-core/plugin`, `/vite`, `/vite/discove
 - shadcn-style primitives: `Button`, `Card*`, `Dialog*`, `Sheet*`, `DropdownMenu*`, `Input`, `Textarea`, `Checkbox`, `RadioGroup`, `Switch`, `Select*`, `Combobox`, `Field`, `FieldLabel`, `FieldError`, `FieldDescription`, `Table*`, `Badge`, `Avatar`, `Skeleton`, `Tooltip*`, `Toaster`
 - Composed: `ResourceLayout` (header / main / sidebar grid), `Empty`, `EmptyHeader`, `EmptyMedia`, `EmptyTitle`, `EmptyDescription`, `EmptyContent`, `ColorPicker`, `RelativeTime`, `useConfirm`; added in 6.1: `EmptySkeleton`, `PaymentIcon`, `AddressBookList`, `StableLabel`, and `readOnly` on `EditableNoteCard` (shows the note with no edit button)
 - Utility: `cn` (clsx + tailwind-merge)
-- Toasts: `import { toast } from 'sonner'` directly; `<Toaster>` is already mounted by the shell.
+- Toasts: `toastManager.add({ type: 'success', title: '…' })` from `@spree/dashboard` (a plugin imports it from `@spree/dashboard-ui`); `<Toaster>` is already mounted by the shell.
 
 A few names exist in both packages (`ResourceCombobox`, `ResourceMultiAutocomplete`, `Slot`, `StatusCard`, `DateRange`): `@spree/dashboard` gives you the framework (data-fetching) version; import from `@spree/dashboard-ui` for the presentational one that takes options as props.
 
