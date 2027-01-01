@@ -64,7 +64,7 @@ require 'spree/testing_support/record_fixtures'
 ```bash
 spree test                                       # whole suite, in the web container, RAILS_ENV=test
 spree test spec/models/spree/brand_spec.rb:15    # file / line; any rspec flags pass through
-spree exec bundle exec rspec …                   # app without Docker (SPREE_CLI_RUNNER=direct)
+spree exec env RAILS_ENV=test bundle exec rspec …  # app without Docker (SPREE_CLI_RUNNER=direct)
 ```
 
 `spree test` works from a cold stack (it falls back to a one-off container). After adding migrations in an app without Docker: `spree exec bin/rails db:test:prepare`.
