@@ -1,6 +1,6 @@
 ---
 name: spree-multi-tenant
-description: Use when building a multi-tenant SaaS on Spree 6 with the Spree Enterprise `spree_enterprise_core` + `spree_multi_tenant` gems — many independent merchants on one deployment, each in an isolated store with its own catalog, customers, orders and settings. Covers licensing and install from the Keygen gem server, the `spree_multi_tenant:install` and `spree_multi_tenant:stamp` generators, store-keyed isolation (the store IS the tenant, `store_id` on every store-owned table, `acts_as_tenant`), the Platform API (`/api/v3/platform` — countries, create/list stores), `store.provisioned`, `SpreeMultiTenant.with_store` / `without_store`, the `each_store` rake wrapper, hard delete, `insert_all` pitfalls, the dashboard store-selection slot, per-store publishable keys for storefronts. Common phrasings include "multi-tenant Spree", "SaaS on Spree", "let merchants create their own store", "tenant isolation", "records leaking between stores", "Platform API", "set the store in the console", "spree_multi_tenant stamp".
+description: Use when building a multi-tenant SaaS on Spree 6 with the Spree Enterprise `spree_enterprise_core` + `spree_multi_tenant` gems — many independent merchants on one deployment, each in an isolated store with its own catalog, customers, orders and settings. Covers licensing and install from the Keygen gem server, the `spree_multi_tenant:install` and `spree_multi_tenant:stamp` generators, store-keyed isolation (the store IS the tenant, `store_id` on every store-owned table, `acts_as_tenant`), the Platform API (`/api/v3/platform` — countries, create/list stores), `store.provisioned`, `SpreeMultiTenant.with_store` / `without_store`, the `each_store` task wrapper, hard delete, `insert_all` pitfalls, the dashboard store-selection slot, per-store publishable keys for storefronts. Common phrasings include "multi-tenant Spree", "SaaS on Spree", "let merchants create their own store", "tenant isolation", "records leaking between stores", "Platform API", "set the store in the console", "spree_multi_tenant stamp".
 ---
 
 # Multi-Tenant (SaaS) Spree
@@ -56,12 +56,11 @@ Open-source Spree 6 is **one store per installation**. Don't hand-roll a second 
    spree generate spree_multi_tenant:install    # uniqueness scope on ApplicationRecord + gem migrations
    spree generate spree_multi_tenant:stamp      # one migration: store_id on every store-owned table, unique indexes per store
    spree migrate
-   # classic: bundle install && bin/rails g spree_enterprise_core:install && bin/rails g spree_multi_tenant:install && bin/rails g spree_multi_tenant:stamp && bin/rails db:migrate
    ```
 
    Review the stamp migration before migrating.
 
-5. **Encryption keys.** `spree_enterprise_core` encrypts personal data at rest; the app won't boot without the `ACTIVE_RECORD_ENCRYPTION_*` keys (`spree encryption init` adds them; Spree 6 projects already have them). Existing plaintext data needs `bin/rails spree_enterprise:encryption:backfill` run with `SPREE_ENTERPRISE_ENCRYPTION_SUPPORTS_UNENCRYPTED_DATA=true`. Set `SPREE_ENTERPRISE_ENCRYPTION_ENABLED=false` for image builds that run `assets:precompile` without keys.
+5. **Encryption keys.** `spree_enterprise_core` encrypts personal data at rest; the app won't boot without the `ACTIVE_RECORD_ENCRYPTION_*` keys (`spree encryption init` adds them; Spree 6 projects already have them). If the app already holds plaintext data, set `SPREE_ENTERPRISE_ENCRYPTION_SUPPORTS_UNENCRYPTED_DATA=true` on every process (web and job workers) before migrating, or pages that read that data fail. Then run `spree exec env SPREE_ENTERPRISE_ENCRYPTION_SUPPORTS_UNENCRYPTED_DATA=true bin/rails spree_enterprise:encryption:backfill`: a variable set in front of `spree` does not reach the container. Once it reports `0 failed` for every model, remove the variable everywhere and restart. Set `SPREE_ENTERPRISE_ENCRYPTION_ENABLED=false` for image builds that run `assets:precompile` without keys.
 6. **Production image.** Pass the Keygen values to `bundle install` in `server/Dockerfile` as BuildKit secrets (`RUN --mount=type=secret,id=keygen_license_key,env=KEYGEN_LICENSE_KEY --mount=type=secret,id=keygen_account_id,env=KEYGEN_ACCOUNT_ID bundle install`, built with `docker build --secret id=…,env=…`). Never `ARG`/`ENV` — that bakes the licence into the image history.
 
 ## Configuration
@@ -126,7 +125,7 @@ curl -X POST "$API/api/v3/platform/stores" \
 - **New models** generated with `spree generate model` / `api_resource` inherit `Spree.base_class` and are scoped automatically. Re-run `spree generate spree_multi_tenant:stamp` after their migration so the table gets `store_id` and its unique indexes get the store scope. Don't declare `belongs_to :store` for scoping — acts_as_tenant does it.
 - **Bulk writes bypass isolation**: `insert_all`, `upsert_all` and raw SQL — set `store_id` on every row yourself.
 - **Never** use `Spree::Store.default` / `Spree::Store.first` in tenant code — it's whichever store came first on the platform. Use `Spree::Current.store`. `SpreeMultiTenant.current_store` returns the scoping store and, unlike `Spree::Current.store`, never falls back to the default.
-- **Explicit context** — the console, `rails runner`, rake and platform-wide jobs start with no store:
+- **Explicit context** — the console, scripts, tasks and platform-wide jobs start with no store:
 
   ```ruby
   store = Spree::Store.find_by_prefix_id!('store_UkLWZg9DAJ')
@@ -140,7 +139,7 @@ curl -X POST "$API/api/v3/platform/stores" \
   Spree::Store.find_each { |s| SpreeMultiTenant.with_store(s) { MyApp::NightlySyncJob.perform_later } }
   ```
 
-- **Rake tasks per store:** `spree task spree_multi_tenant:each_store RAKE="namespace:task[a,b]"` (classic: `bin/rails spree_multi_tenant:each_store RAKE=…`).
+- **Run a task per store:** `spree exec bin/rails spree_multi_tenant:each_store RAKE="namespace:task[a,b]"`. Not `spree task`: it adds the `spree:` prefix, and this task is outside that namespace.
 - **Never introduce a second context axis** ("tenant but not store"). If a feature seems to need one, it belongs in the host app's platform layer.
 
 ## Operations

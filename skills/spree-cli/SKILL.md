@@ -48,7 +48,7 @@ Credentials resolve in this order (first match wins); host and key always resolv
    SPREE_API_KEY=sk_xxx spree api get /products            # → localhost:3000
    SPREE_BASE_URL=https://store.example.com SPREE_API_KEY=sk_xxx spree api get /orders
    ```
-3. **Inside a local Spree project** (a dir with `docker-compose.yml`, Rails app in `server/`, or legacy `backend/`, and the dev stack running): zero config. The first `spree api` call mints a **read-only** key via the dev stack and saves it to `.spree/credentials.json` (gitignored). Just run commands.
+3. **Inside a local Spree project** (a dir with `docker-compose.yml`, Spree app in `server/`, or legacy `backend/`, and the dev stack running): zero config. The first `spree api` call mints a **read-only** key via the dev stack and saves it to `.spree/credentials.json` (gitignored). Just run commands.
 4. **Default profile** (the first profile you `spree auth login` becomes the default; key read from a prompt, never a flag):
    ```bash
    spree auth login --profile prod --base-url https://store.example.com
@@ -148,16 +148,16 @@ A **validation error** (`422`, `code: validation_error`) puts per-attribute mess
 
 ## Beyond `spree api`: project commands for debugging
 
-In a scaffolded project (Docker dev stack), these commands run inside the web container. In a classic Rails app without Docker, use the native equivalents (`bin/rails console`, `bundle exec rspec`, …).
+**Every command goes through the CLI.** Don't run `bin/rails`, `rake` or `bundle` on their own: use `spree task <name>` for a Spree task and `spree exec <command>` for anything else. In a scaffolded project (Docker dev stack), these commands run inside the web container. In an app without Docker, install the CLI globally and set `SPREE_CLI_RUNNER=direct`: the commands listed under [Inside a deployed image](#inside-a-deployed-image) then run in the app's directory (see `spree-project`).
 
 ```bash
-spree console                           # Rails console: Spree::Cart.find_by_prefix_id!('cart_…')
+spree console                           # console: Spree::Cart.find_by_prefix_id!('cart_…')
 spree shell                             # interactive bash in the web container (alias: spree bash)
 spree test spec/models/spree/brand_spec.rb:15   # RSpec with RAILS_ENV=test; args pass straight through
 spree logs                              # web logs (spree logs worker for jobs)
 spree db:console                        # psql against the dev database
 spree add dashboard                     # scaffold apps/dashboard (or: spree add seller-dashboard)
-spree plugin new brands                 # scaffold a dashboard plugin repo (the Rails engine half is a separate spree_extension gem)
+spree plugin new brands                 # scaffold a dashboard plugin repo (the gem half is a separate spree_extension gem)
 spree encryption init [--print]         # add Active Record encryption keys to .env (never overwrites; --print only prints a set)
 spree add mcp                           # add the Admin MCP server gem (spree_mcp) — see spree-mcp
 spree add paypal                        # add spree_paypal_checkout at the project's Spree version (6.0.3+)
@@ -194,7 +194,7 @@ An image built on the Spree base image (`ghcr.io/spree/spree-base`) has the CLI 
 
 ### `spree sdk generate` (extension packages)
 
-Run it in an npm package that ships a typed client for an extension's endpoints, with `"spree": { "extension": "../my_extension" }` in its `package.json`. It doesn't need the dev stack; it runs the gem's own `rake spree:openapi:generate spree:sdk:serializer_types`, then writes `src/generated/<api>/` (`client.ts`, `params/`, `filters.ts`, `types/`, `spree.ts`).
+Run it in an npm package that ships a typed client for an extension's endpoints, with `"spree": { "extension": "../my_extension" }` in its `package.json`. It doesn't need the dev stack; it runs the gem's own OpenAPI and serializer type tasks, then writes `src/generated/<api>/` (`client.ts`, `params/`, `filters.ts`, `types/`, `spree.ts`).
 
 ```bash
 spree sdk generate               # regenerate after an endpoint or serializer change

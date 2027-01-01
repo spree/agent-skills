@@ -5,7 +5,7 @@ description: Use when the user wants to add something to an existing Spree 6 mod
 
 # Spree Model Extensions
 
-> Commands use the Spree CLI (`spree …`). On a classic Rails app without the CLI, use `bin/rails g …` from the app root. Paths assume the Rails app lives in `server/`.
+> Commands use the Spree CLI (`spree …`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`).
 
 A model extension adds methods, associations, validations and scopes to a core Spree model. Write an ordinary `ActiveSupport::Concern`, register it by model name, and Spree includes it. This is the default way to extend a core model; a decorator (`spree-decorators`) is only for **changing what an existing method does**.
 

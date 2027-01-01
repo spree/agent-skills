@@ -7,7 +7,7 @@ description: Use when the user is writing, running or cleaning up automated test
 
 | Layer | Tooling |
 |---|---|
-| Rails app (`server/`) | RSpec + `spree_dev_tools` — not Minitest. Test data: Spree's record fixtures from 6.2, its Factory Bot factories on 6.0 and 6.1 |
+| Spree app (`server/`) | RSpec + `spree_dev_tools` — not Minitest. Test data: Spree's record fixtures from 6.2, its Factory Bot factories on 6.0 and 6.1 |
 | Dashboard (`apps/dashboard`) | Vitest (unit) + Playwright (e2e), preconfigured |
 | Storefront (`apps/storefront`) | whatever the Next.js app ships with |
 
@@ -18,14 +18,14 @@ Spree has no server-rendered admin or storefront, so there are no Capybara featu
 A test earns its place when it would fail if your own logic broke.
 
 - **Test:** your validations with a rule in them, workflow hooks, subscribers, calculators, scopes, permissions, and every bug you fix. Run a regression test without the fix once and see it fail — some pass either way.
-- **Don't test:** plain Rails validations and associations, strong params, or behavior Spree already guarantees.
+- **Don't test:** plain model validations and associations, strong params, or behavior Spree already guarantees.
 - **Test a rule once, at the lowest layer that shows it.** An API spec for an endpoint checks the request, response and permissions, not every model rule again.
 - Add a case to the `describe` block that covers the subject instead of opening a parallel one.
 - Create only the records the test is about. Creating records is what makes a Spree suite slow.
 
 ## Setup
 
-Projects from `create-spree-app` arrive with RSpec configured. For a classic app:
+Projects from `create-spree-app` arrive with RSpec configured. In an app created another way, add the gem:
 
 ```ruby
 # Gemfile
@@ -35,7 +35,8 @@ end
 ```
 
 ```bash
-bin/rails g spree_dev_tools:install
+spree exec bundle install
+spree generate spree_dev_tools:install
 ```
 
 The generator runs `rspec:install` if needed and writes `spec/support/{spree,factory_bot,database_cleaner,active_job}.rb`. `spec/support/spree.rb` loads:
@@ -63,10 +64,10 @@ require 'spree/testing_support/record_fixtures'
 ```bash
 spree test                                       # whole suite, in the web container, RAILS_ENV=test
 spree test spec/models/spree/brand_spec.rb:15    # file / line; any rspec flags pass through
-bundle exec rspec …                               # classic app, from the app root
+spree exec env RAILS_ENV=test bundle exec rspec …  # app without Docker (SPREE_CLI_RUNNER=direct)
 ```
 
-`spree test` works from a cold stack (it falls back to a one-off container). After adding migrations in a classic app: `bin/rails db:test:prepare`.
+`spree test` works from a cold stack (it falls back to a one-off container). In an app without Docker, create the test database once with `spree exec env RAILS_ENV=test bin/rails db:create`; after adding migrations there: `spree exec bin/rails db:test:prepare`.
 
 ## Test data
 

@@ -64,7 +64,7 @@ defineDashboardPlugin({
 
 For destructive or expensive actions, confirm first: `const confirm = useConfirm()` then `if (await confirm({ message: 'Reset this cart?', variant: 'destructive' })) mutation.mutate()` — or wrap in a `<Dialog>`.
 
-The `/orders/:id/send_invoice` endpoint is yours to add on the Rails side (custom Admin API controller — see `spree-resource` / `spree-api-v3`), including its permission check.
+The `/orders/:id/send_invoice` endpoint is yours to add in the backend (custom Admin API controller — see `spree-resource` / `spree-api-v3`), including its permission check.
 
 ## 2. Sidebar widget that fetches its own data
 
@@ -180,7 +180,7 @@ defineDashboardPlugin({
 })
 ```
 
-`from` receives the fetched record, or `null` on the create form — return the blank value. `name` must equal both the serializer attribute and the permitted param. Rails validations are authoritative: a 422 lands inline on the field automatically.
+`from` receives the fetched record, or `null` on the create form — return the blank value. `name` must equal both the serializer attribute and the permitted param. Backend validations are authoritative: a 422 lands inline on the field automatically.
 
 Host forms exist on `product`, `category`, `collection` and `store` (keys match the `formFields` form key). Order/customer pages have none — use `useOptionalHostForm()` and save through your own `useResourceMutation`.
 

@@ -5,7 +5,7 @@ description: Use when the user wants to add a new model, database table, or REST
 
 # Adding a Spree Resource
 
-> Commands use the Spree CLI (`spree …`, Docker, Rails app in `server/`). On a classic Rails app without the CLI, run `bin/rails g spree:api_resource …` from the app root and drop the `server/` prefix from paths (see `spree-project`).
+> Commands use the Spree CLI (`spree …`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`).
 
 To add a model exposed through the v3 API, use the `spree:api_resource` generator. One command produces:
 
@@ -16,7 +16,7 @@ To add a model exposed through the v3 API, use the `spree:api_resource` generato
 - Route lines inside the `Spree::Core::Engine.add_routes` block of your app's `config/routes.rb`
 - The `read_<plural>` / `write_<plural>` permission scope (`Spree.permissions.register_scope` appended to `config/initializers/spree.rb`) and its role-editor label (`config/locales/spree_<plural>.en.yml`) — Admin surface only
 
-Prerequisite: run `spree eject` first. Generators execute inside the web container, and only the ejected dev compose bind-mounts `./server`, so generated files appear (and persist) on your host.
+Prerequisite in a Docker project: run `spree eject` first. Generators execute inside the web container, and only the ejected dev compose bind-mounts `./server`, so generated files appear (and persist) on your host.
 
 ## The one-command path
 
@@ -153,7 +153,7 @@ end
    ```
 
    Edit the list to drop columns clients shouldn't write — but the controllers are managed, so a re-run restores the template.
-6. **Run the specs** — `spree test spec/controllers/spree/api/v3/`. The specs use the `'API v3 Store guest'` / `'API v3 Admin authenticated'` shared contexts from `spree_api`'s testing support (see `spree-testing`).
+6. **Run the specs** — `spree test spec/controllers/spree/api/v3/` (without Docker: `spree exec env RAILS_ENV=test bundle exec rspec spec/controllers/spree/api/v3/`). The specs use the `'API v3 Store guest'` / `'API v3 Admin authenticated'` shared contexts from `spree_api`'s testing support (see `spree-testing`).
 7. **Document it** — fill in the integration spec's descriptions, add specs for any custom member actions, then `spree task openapi:generate` and commit `openapi/admin.yaml` (next section).
 
 ## Adding a status
@@ -181,7 +181,7 @@ Since 6.0.3 a custom endpoint is documented the way core documents its own: rswa
 - **Older projects or extensions** need `spree_dev_tools` 1.0.1 or later (Spree 6.0.3+):
 
   ```bash
-  spree generate spree_dev_tools:openapi          # app (classic: bin/rails g spree_dev_tools:openapi)
+  spree generate spree_dev_tools:openapi          # app
   bundle exec rails g spree_dev_tools:openapi     # extension, from its own directory
   ```
 
@@ -238,7 +238,7 @@ end
 ### Generating and committing
 
 ```bash
-spree task openapi:generate          # app → server/openapi/admin.yaml  (classic: bin/rails spree:openapi:generate)
+spree task openapi:generate          # app → server/openapi/admin.yaml
 bundle exec rake spree:openapi:generate   # extension → openapi/admin.yaml (+ openapi/store.yaml)
 ```
 
@@ -307,7 +307,7 @@ Use it when the record is internal (log, join table), only reachable through a p
 
 - **Don't add FK constraints** or Rails enums; keep `foreign_key: false` and string statuses.
 - **Extending core models** (e.g. `brand_id` on products) is a model extension (`Spree.model_extensions.add`) + `Spree::Product.additional_permitted_attributes += [:brand_id]` (never `<<` — the array is frozen). See `spree-model-extensions`.
-- **Jobs, rake tasks, console:** store-scoped records need a store. Set `Spree::Current.store = store` (don't rely on `Spree::Store.default`, which can be nil).
+- **Jobs, tasks, console:** store-scoped records need a store. Set `Spree::Current.store = store` (don't rely on `Spree::Store.default`, which can be nil).
 - **Custom read-only member actions** — add them to `read_actions` in the controller so they map to `read_*` instead of `write_*`.
 
 ## Where to read further

@@ -8,9 +8,9 @@ allowed-tools: Task, Bash, Read, Grep, Glob, WebFetch
 
 Target version: `$ARGUMENTS` — if blank, detect the installed version (step 1) and target the next release (5.6 → 6.0; otherwise the next minor).
 
-This command is **read-only/advisory**: never run `spree upgrade`, `bundle update`, migrations or rake tasks that write data from here. The output is a readiness report; the user runs the upgrade.
+This command is **read-only/advisory**: never run `spree upgrade` (except `--plan`), update gems, or run migrations or tasks that write data from here. The output is a readiness report; the user runs the upgrade.
 
-**Layout detection:** create-spree-app projects keep the Rails app in `server/` (older projects: `backend/` — use whichever exists; call it `<app>` below), with `apps/storefront/` and `apps/dashboard/` beside it. Classic Rails apps have the Rails app at the repo root: read `Gemfile.lock` there, get the plan with `DRY_RUN=1 bundle exec rake spree:upgrade`, and the closing recommendation becomes the native sequence: `bundle update <spree gems>`, `bin/rails spree:install:migrations db:migrate`, `bundle exec rake spree:upgrade`.
+**Layout detection:** create-spree-app projects keep the Spree app in `server/` (older projects: `backend/` — use whichever exists; call it `<app>` below), with `apps/storefront/` and `apps/dashboard/` beside it. Apps without Docker have the Spree app at the repo root: read `Gemfile.lock` there, run the CLI with `SPREE_CLI_RUNNER=direct`, and close with the sequence under "Apps without Docker" in the `spree-upgrade` skill.
 
 ## Steps
 
@@ -34,7 +34,7 @@ This command is **read-only/advisory**: never run `spree upgrade`, `bundle updat
    - **Verdict:** READY / READY WITH CHANGES / BLOCKED (with the blocking reason first)
    - **Findings table:** severity | file:line | what breaks | the fix
    - **Preconditions:** (6.0) 5.6 landed, Rails 8.1, Gemfile swaps, roles recreated as data, PermissionSets initializers removed, rich-text allowlist decision, Action Text/Cable requires, Devise pepper answer (`CONFIRM_NO_PEPPER=true`), Active Record encryption keys configured and read into `config.active_record.encryption` (plus the one-time encrypt-existing-rows pass), DB backup
-   - **Automated steps:** the manifest plan from step 5 (these run via `spree upgrade` / `rake spree:upgrade`)
+   - **Automated steps:** the manifest plan from step 5 (these run via `spree upgrade`)
    - **Manual checklist:** everything the manifest won't do — frozen-order review, recurring jobs (from 6.1 the last upgrade step adds them to `config/recurring.yml` in development: review and commit the file), SDK bumps (exact `npm install @spree/sdk@^2` / `@spree/admin-sdk@^1` commands and where), behavior changes to review, extension upgrades
    - **Docker files (target 6.1 or later):** say whether `<app>/Dockerfile` already builds on the Spree base image (it calls `spree-image-build`). If it does not, the upgrade replaces `<app>/Dockerfile` and the development compose file with the stock ones. List what the project added to those files (system packages, services, ports, build steps), so the user can choose `--no-base-image` or bring the changes back afterwards.
    - **Gemfile (target 6.1):** flag `gem 'image_processing', '~> 1.2'` in `<app>/Gemfile`. With it Bundler keeps Spree on 6.0 and reports no error. CLI 3.9.1 or newer removes the version during the upgrade.

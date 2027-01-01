@@ -202,7 +202,7 @@ await adminClient.imports.retryFailedRows(imp.id)   // re-runs only failed rows
 - A failed row never stops the import; it records `validation_errors`.
 - Processing uses resumable jobs (cursor = row number): a deploy mid-import resumes, it doesn't restart.
 - Non-numeric values are rejected, never guessed (`"12,50"` fails).
-- Preferences: `preferred_inline` (run in-process — rake/seeds/console only, never from a request), `preferred_skip_events` (suppress per-row `product.created`, `import_row.*`), `preferred_delimiter`.
+- Preferences: `preferred_inline` (run in-process — tasks/seeds/console only, never from a request), `preferred_skip_events` (suppress per-row `product.created`, `import_row.*`), `preferred_delimiter`.
 - Templates/examples: `GET /api/v3/admin/imports/template?type=…` and `/imports/example`.
 - From 6.1: import files are capped at 100 MB by default (`Spree::Config.max_import_file_size`, env `SPREE_MAX_IMPORT_FILE_SIZE`), and large files are read from disk instead of memory. `Spree::Import#attachment_file_content` is deprecated (removed in 6.4): use `csv_preview` for the start of the file, or `attachment.open` for the whole file.
 - From 6.1 the customer import writes its `custom_field.<namespace>.<key>` columns. A column that matches no definition is skipped, an empty cell leaves the value alone, and a value that breaks the field's rules fails that row. The purchase order and product translation templates no longer list `custom_field.*` columns.

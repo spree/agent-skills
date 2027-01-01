@@ -1,6 +1,6 @@
 ---
 name: spree-dashboard-plugins
-description: Use when packaging Spree 6 React dashboard customizations as a redistributable npm plugin (optionally paired with a Rails extension gem) that other Spree stores install — scaffolding with `npx @spree/cli plugin new`, file routes and route collisions, peerDependencies against `@spree/dashboard-core`/`-ui`, prebuilt vs source publishing, `sideEffects`, the `spree.dashboard.plugin` package.json marker, auto-discovery via `virtual:spree-dashboard-plugins` vs an explicit whitelist, Tailwind class scanning, `definePlugin(config)` factories, Changesets, and the backend gem half. Common phrasings include "publish a dashboard plugin", "npm package for the Spree admin", "spree plugin new", "share admin screens across stores", "plugin not showing up", "Dashboard route collision", "plugin styles missing", "marketplace extension with admin UI".
+description: Use when packaging Spree 6 React dashboard customizations as a redistributable npm plugin (optionally paired with an extension gem) that other Spree stores install — scaffolding with `npx @spree/cli plugin new`, file routes and route collisions, peerDependencies against `@spree/dashboard-core`/`-ui`, prebuilt vs source publishing, `sideEffects`, the `spree.dashboard.plugin` package.json marker, auto-discovery via `virtual:spree-dashboard-plugins` vs an explicit whitelist, Tailwind class scanning, `definePlugin(config)` factories, Changesets, and the backend gem half. Common phrasings include "publish a dashboard plugin", "npm package for the Spree admin", "spree plugin new", "share admin screens across stores", "plugin not showing up", "Dashboard route collision", "plugin styles missing", "marketplace extension with admin UI".
 ---
 
 # Spree Dashboard Plugins — packaging & distribution
@@ -138,10 +138,12 @@ Either way keep `src/` in `files`: the Vite plugin resolves your package and sca
 ## How hosts install it (document this in your README)
 
 ```bash
-pnpm add @acme/reviews-dashboard     # in apps/dashboard, then restart the dev server
-# backend half, in server/
-bundle add spree_reviews && bin/rails g spree_reviews:install && bin/rails db:migrate
+# From the project root
+(cd apps/dashboard && pnpm add @acme/reviews-dashboard)   # then restart the dev server
+spree add --gem spree_reviews        # backend half: adds the gem, runs its installer and migrations
 ```
+
+`spree add` needs a Docker project. For apps without Docker, document the steps in "Installing an extension gem" in `spree-extensions`.
 
 No host code edits. `spreeDashboardPlugin()` (from `@spree/dashboard/vite`) walks the host's `dependencies` + `devDependencies`, reads each manifest, and for every package with the marker:
 
@@ -169,7 +171,7 @@ A whitelisted or discovered plugin that can't be resolved shows a Vite error ove
   }
   ```
 
-## The Rails gem half
+## The gem half
 
 Most plugins need endpoints. Build a normal Spree extension gem (see `spree-extensions`; `gem install spree_extension -v '>= 2.0' && spree-extension create reviews` — 1.x generates a Spree 5 scaffold). Register its scope, hooks and subscribers in the gem's `config/initializers/spree.rb`:
 
@@ -198,7 +200,7 @@ pnpm build && pnpm publish --access public        # or --tag next for pre-1.0 li
 - Missing `sideEffects` → entry tree-shaken in production builds only.
 - Registering pages with `routes:` in a packaged plugin → untyped links, and any file route at the same URL shadows it.
 - Unnamespaced keys → boot-time duplicate-key errors on stores running another plugin.
-- Expecting `spree plugin new` to generate the Rails engine — it scaffolds only the dashboard half; the example pages 404 until your gem ships the endpoints.
+- Expecting `spree plugin new` to generate the extension gem — it scaffolds only the dashboard half; the example pages 404 until your gem ships the endpoints.
 - Forgetting the dev-server restart after installing/upgrading (discovery and route composition run at startup).
 
 ## Where to read further

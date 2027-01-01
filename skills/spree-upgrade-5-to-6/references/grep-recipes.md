@@ -1,6 +1,6 @@
 # Spree 5.x → 6.0 grep recipes
 
-Pattern → what it means → what to do. Run from the Rails app root (`server/`, older create-spree-app projects `backend/`, classic apps the repo root) over `app config lib spec db/seeds.rb`, and separately over `apps/storefront`, `apps/dashboard` and any integration repos for the wire-format rows.
+Pattern → what it means → what to do. Run from the Spree app root (`server/`, older create-spree-app projects `backend/`, other apps the repo root) over `app config lib spec db/seeds.rb`, and separately over `apps/storefront`, `apps/dashboard` and any integration repos for the wire-format rows.
 
 Legend: **Removed** = raises `NameError`/`NoMethodError` now. **Deprecated** = still works with a `Spree::Deprecation` warning — fix now anyway. Ruby names are removed in 6.3; Store API fields and webhook event names in 6.5.
 

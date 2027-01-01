@@ -298,7 +298,7 @@ For a Spree extension (gem) with its own Store/Admin/Seller endpoints, ship an n
 3. Generate from the package directory. Build the gem's dummy app once first (`bundle exec rake test_app`).
 
    ```bash
-   spree sdk generate               # runs the gem's rake spree:openapi:generate + spree:sdk:serializer_types, then writes
+   spree sdk generate               # generates the gem's OpenAPI documents and serializer types, then writes
    spree sdk generate --no-backend  # from the committed openapi/*.yaml and types only
    spree sdk generate --check       # CI: fail if generated files are stale
    ```
@@ -339,8 +339,8 @@ Generation refuses some inputs:
 ### Types for custom resources
 
 - **Ad-hoc types.** Serializers are the source of truth. For `client.request`, hand-write the interface to match the serializer's `typelize` declarations (money is `string`).
-- **Generated types.** `spree sdk generate` uses `rake spree:sdk:serializer_types`.
-- **Typelizer 0.14.** `spree_api` 6.0.3 requires Typelizer `~> 0.14.0`. Update it together with Spree (`bundle update spree typelizer`). The old `DISABLE_TYPELIZER` / `ENABLE_TYPELIZER` env vars no longer do anything; Spree sets the new `TYPELIZER` switch itself, so delete them from `.env` files and CI.
+- **Generated types.** `spree sdk generate` uses the gem's `spree:sdk:serializer_types` task.
+- **Typelizer 0.14.** `spree_api` 6.0.3 requires Typelizer `~> 0.14.0`. Update it together with Spree (`spree exec bundle update spree typelizer`). The old `DISABLE_TYPELIZER` / `ENABLE_TYPELIZER` env vars no longer do anything; Spree sets the new `TYPELIZER` switch itself, so delete them from `.env` files and CI.
 
 ## Testing with MSW
 

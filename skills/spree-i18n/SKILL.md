@@ -66,7 +66,7 @@ Mobility.with_locale(:es) { product.name }             # translated or fallback
 product.name(locale: :es, fallback: false)             # nil if no Spanish row — detect gaps
 ```
 
-Outside a request (console, jobs, rake) there is no store fallback configured and `content_locale` is unset. Set context first:
+Outside a request (console, jobs, tasks) there is no store fallback configured and `content_locale` is unset. Set context first:
 
 ```ruby
 Spree::Current.store = store

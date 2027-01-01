@@ -13,7 +13,7 @@ This skill is for customizing **your own** dashboard app. To ship a customizatio
 
 ```
 my-store/
-├── server/                 # Rails app (Spree gems, Admin API) — `backend/` in older projects
+├── server/                 # Spree app (Spree gems, Admin API) — `backend/` in older projects
 └── apps/
     ├── dashboard/          # the "host app" — you own this
     │   ├── src/main.tsx        # mounts <Dashboard>, imports plugins + virtual:spree-dashboard-plugins
@@ -350,7 +350,7 @@ For the full 5.x → 6 migration, see `spree-upgrade-5-to-6`.
 - **Nested `<form>` inside a host-form slot** breaks the page's Save. Use `useHostForm()`.
 - **Never embed an SDK entity type in form-values types** — RHF walks nested keys and the TS compiler blows up; map to a flat values type.
 - **Don't loosen the dashboard's dependency pins.** `@spree/dashboard-ui` compiles into your app, so its dependencies are pinned exactly (`@base-ui/react` 1.8.0, `recharts` 3.10.1, …) to what Spree tested. A newer Base UI floating in (via an override, a caret range, or dashboard packages older than 1.0.0-beta.7) fails before the first render with a `SyntaxError` about `useSyncExternalStore`. Upgrade the `@spree/dashboard*` packages together rather than bumping Base UI yourself.
-- **Don't reach into Rails.** A missing endpoint is added to the Admin API first (`spree-resource`, `spree-api-v3`).
+- **Don't reach into backend code.** A missing endpoint is added to the Admin API first (`spree-resource`, `spree-api-v3`).
 
 ## Where to read further
 
