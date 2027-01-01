@@ -211,7 +211,7 @@ Spree.admin_agent_tools << 'MyShop::AgentTools::SupplierStock'
 
 - `tool_name`, `description`, `permission`, and `param name, type:, description:, required:, items:`. Types are `:string` (the default), `:integer`, `:number`, `:boolean`, `:object` and `:array`.
 - **Register by name (a string), not by class.** Edits to the description or params then take effect on the next request without a restart.
-- `audience :admin` is the default, and from 6.2 the only value: any other raises. Shoppers' assistants use the store MCP server, which the storefront mounts at `/mcp` with the `@spree/mcp` package.
+- `audience :admin` is the default, and from 6.2 the only value: any other raises. Shoppers' assistants use the store MCP server, which the storefront mounts at `/mcp` with the `@spree/mcp` package (from 6.2).
 
 **Tools that change data:**
 

@@ -20,6 +20,8 @@ Spree 6 is a headless commerce platform. The backend runs in Docker, from the pr
 
 > **Spree 6 differs greatly from Spree 4 and 5.** Those were full-stack Rails applications; the Rails admin (`spree_admin`), the Rails storefront, API v2 and state machines are gone, and most older code and tutorials do not work. For what changed, read https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions.md. To upgrade a 5.x project, use the `spree-upgrade-5-to-6` skill.
 
+> **Use the newest patch release.** The skills assume the newest patch release of your minor version, such as the last 6.0.x. If something they describe is missing, update Spree first (see `spree-upgrade`).
+
 ## Commands: always the Spree CLI
 
 Run every command through `spree`. Never run or recommend `bin/rails`, `rake` or `bundle` on their own: in a Docker project they run outside the container, against the wrong Ruby and database.

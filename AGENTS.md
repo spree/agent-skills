@@ -2,7 +2,7 @@
 
 This file follows the [agents.md](https://agents.md) cross-tool standard. It's a portable summary of how to be effective on a Spree Commerce codebase, written for any agentic CLI (Codex, Cursor, Copilot, Aider, Windsurf, Zed, Amp, etc.) that reads `AGENTS.md`.
 
-**Targets Spree 6.x.** For Spree 5.x projects, use the `v0.3.0` tag of this repository.
+**Targets Spree 6.x.** The skills assume the newest patch release of your minor version, such as the last 6.0.x. If something they describe is missing, update Spree first (see `spree-upgrade`). For Spree 5.x projects, use the `v0.3.0` tag of this repository.
 
 If you're running in **Claude Code**, install this package as a plugin and you'll get the 40 SKILL.md files under `skills/` as on-demand context, the `spree-expert` subagent, two slash commands, and two safety hooks. See [README.md](./README.md) for install instructions.
 

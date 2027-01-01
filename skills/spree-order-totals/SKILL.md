@@ -150,7 +150,8 @@ A customs duty is a `Spree::Fee` with `kind: 'duty'`, written by a landed-cost i
 Money is a **string** (`"135.60"`). Format it with `formatMoney` from `@spree/sdk`; the pre-formatted `display_*` twins are deprecated (removed in 6.5). If you must do math, use a decimal library or integer cents — never JS floats.
 
 ```typescript
-const money = (amount: string) => formatMoney(amount, cart.currency, locale)
+// Amounts are null when the store hides prices from this shopper.
+const money = (amount: string | null) => (amount === null ? '' : formatMoney(amount, cart.currency, locale))
 
 money(cart.item_total)      // items
 money(cart.discount_total)  // negative
@@ -172,7 +173,7 @@ money(cart.amount_due)      // after gift cards / store credit
 - **`discount_total` counts only `promotion` rows.** Manual discounts (and custom adjuster discounts) are in `adjustment_total` and `total` but not in `discount_total`. If your summary shows `discount_total` + `total`, a manual discount looks like a missing amount — show `item_total + delivery_total + fee_total + additional_tax_total − total` as "Discounts", or list `Spree::Discount` rows. From 6.1 a placed order lists its manual discounts under `manual_discounts` in the Store API, so a storefront can show them and the amounts add up to the total.
 - **Never write totals columns directly** (`update_column(:total, …)`) — the next recalculation overwrites them. Write rows, then call `recalculate_totals!` / the order services.
 - **Never create `TaxLine` rows by hand.** They're replace-all per item by the provider; yours vanish on the next estimate.
-- **Changing items removes store credit applied at checkout** (`Spree::Carts::Recalculate`) — re-apply it after edits. A gift card stays: every recalculation resizes its payment to the new total.
+- **Changing items removes store credit applied at checkout** (`Spree::Carts::Recalculate`) — re-apply it after edits. A gift card stays: every recalculation resizes its payment to the new total. A card is released when the total reaches zero, for example when the cart is emptied, and has to be applied again.
 - An adjuster that raises aborts the whole recalculation (and the customer's add-to-cart). Keep external calls out of adjusters or rescue inside.
 - Don't read `row.order` during checkout — use `row.owner`.
 

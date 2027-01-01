@@ -18,7 +18,7 @@ Then a manual stage: **review the upgrade guide** for your hop (behavior changes
 >
 > **Going from 6.0 to 6.1?** Follow this skill, then work through [6.0 → 6.1](#60--61) below.
 >
-> **Going from 6.1 to 6.2?** Follow this skill, then read [6.1 → 6.2](#61--62) below and its guide.
+> **Going from 6.1 to 6.2?** Read [6.1 → 6.2](#61--62) below and its guide **first**: some settings must be in place before the steps run. Then follow this skill.
 
 ## Pick your flavor
 

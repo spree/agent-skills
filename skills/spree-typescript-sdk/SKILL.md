@@ -290,7 +290,7 @@ For a Spree extension (gem) with its own Store/Admin/Seller endpoints, ship an n
    ```json
    {
      "name": "my-quotes-extension",
-     "peerDependencies": { "@spree/admin-sdk": "^6.0.0" },
+     "peerDependencies": { "@spree/admin-sdk": "^6.0.3" },
      "spree": { "extension": "../my_extension" }
    }
    ```

@@ -44,7 +44,7 @@ npx skills update
 
 ### 40 skills
 
-Targets **Spree 6.x**. Working on Spree 5.x? Install the [`v0.3.0`](https://github.com/spree/agent-skills/tree/v0.3.0) release instead.
+Targets **Spree 6.x**. The skills assume the newest patch release of your minor version, such as the last 6.0.x. If something they describe is missing, update Spree first (see `spree-upgrade`). Working on Spree 5.x? Install the [`v0.3.0`](https://github.com/spree/agent-skills/tree/v0.3.0) release instead.
 
 | Skill | When it activates |
 |---|---|

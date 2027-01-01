@@ -50,7 +50,7 @@ In a gem, use `config.after_initialize` in the engine (see `spree-extensions`). 
 
 ## Credentials: `Spree::Integration`
 
-Service credentials don't go in ENV: staff enter them in the dashboard and they are stored with the store. Ship an integration:
+An integration's credentials don't go in ENV: staff enter them in the dashboard and they are stored with the store. (Staff sign-in providers, below, are set up in code and do read ENV.) Ship an integration:
 
 ```ruby
 module MyApp

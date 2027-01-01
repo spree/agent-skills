@@ -165,14 +165,14 @@ Solid Cache (`config.cache_store = :solid_cache_store`) is the default — nothi
 
 ## Search
 
-Default search is SQL (`Spree::SearchProvider::Database`). For large catalogs use Meilisearch. Projects from `create-spree-app` ship the gem and switch to it when `MEILISEARCH_URL` is set; elsewhere run `spree add meilisearch` and add:
+Default search is SQL (`Spree::SearchProvider::Database`). For large catalogs use Meilisearch. Projects from `create-spree-app` ship the gem and switch to it when `MEILISEARCH_URL` is set; elsewhere run `spree add meilisearch` (without Docker, add `spree_meilisearch` to the Gemfile and install it as `spree-project` describes) and add:
 
 ```ruby
 # config/initializers/spree.rb
 Spree.search_provider = 'SpreeMeilisearch::SearchProvider' if ENV['MEILISEARCH_URL'].present?
 ```
 
-Env: `MEILISEARCH_URL` (default `http://localhost:7700`), `MEILISEARCH_API_KEY`. Build the index after the first deploy and after provider config changes: `spree task search:reindex`.
+Env: `MEILISEARCH_URL`, `MEILISEARCH_API_KEY`. Always set the URL, even for `http://localhost:7700`: without it, search stays on SQL. Build the index after the first deploy and after provider config changes: `spree task search:reindex`.
 
 ## Observability
 

@@ -27,10 +27,13 @@ Both slots render on every page that uses `<PageHeader>`, so check the resource 
 
 "Host form: yes" means the slot renders **inside** the page's react-hook-form `<form>` — use `useHostForm()` + a `formFields` registration (form key in parentheses) so your input hydrates, dirty-tracks and saves with the page's Save button. Never render a nested `<form>` there. On "no" pages, `useHostForm()` throws — use `useOptionalHostForm()` or save through your own mutation.
 
+In the media and variant slots, bind the input under `fieldPrefix`, such as ``form.register(`${fieldPrefix}.photo_credit`)``. Without it, the value is not part of the row and is not saved.
+
 | Slot | Page (route under `/$storeId`) | Context | Host form |
 |---|---|---|---|
 | `product.form_main`, `product.form_sidebar` | `products/$productId` and `products/new` — end of each column | `{ product, mode }` (`mode` is `'new'` or `'edit'`; the record is `undefined` while creating) | yes (`product`) |
-| `product.media.form_fields` / `product.media.actions` | Media editor sheet / Media card on the product page | `{ productId, media, mediaIndex, fieldPrefix }` / `{ productId, addMedia }` | yes (`product.media`) / no |
+| `product.media.form_fields` / `product.media.actions` | Media editor sheet / Media card on the product page | `{ productId, media, mediaIndex, fieldPrefix }` / `{ productId, addMedia }` | yes (`product.media`) / yes (`product`) |
+| `media.form_fields` | Media library (`products/media`) — file details sheet | `{ media, canWrite }` | yes (`media`) |
 | `product.variant.form_fields` | Variant editor sheet on the product page | `{ variant, variantIndex, fieldPrefix }` | yes (`product.variant`) |
 | `category.form_main`, `category.form_sidebar` | `products/categories/$categoryId` and `new` — end of each column | `{ category, mode }` | yes (`category`) |
 | `collection.form_main`, `collection.form_sidebar` | `products/collections/$collectionId` and `new` — end of each column | `{ collection, mode }` | yes (`collection`) |
@@ -68,7 +71,7 @@ Both slots render on every page that uses `<PageHeader>`, so check the resource 
 | `seller.team.actions` | Team screen header actions | `{ sellerId }` |
 | `seller.team.after` | Below the team member list | `{ sellerId }` |
 | `seller.product.form_main`, `seller.product.form_sidebar` | Product page (host form `seller.product`) | `{ product, mode }` |
-| `seller.product.media.form_fields`, `seller.product.media.actions`, `seller.product.variant.form_fields` | As on the admin product page | the same |
+| `seller.product.media.form_fields`, `seller.product.media.actions`, `seller.product.variant.form_fields` | As on the admin product page (host forms `seller.product.media`, `seller.product`, `seller.product.variant`) | the same |
 | `seller.order.form_sidebar`, `seller.payout.form_sidebar` | Order and payout pages | `{ order }`, `{ payout }` |
 | `seller.profile.form_main`, `seller.profile.form_sidebar` | Settings → Profile (host form `seller.profile`) | `{ profile }` |
 | `seller.stock_location.form_fields`, `seller.package_type.form_fields` | Create and edit sheets (host forms) | `{ stockLocation, mode }`, `{ packageType, mode }` |
