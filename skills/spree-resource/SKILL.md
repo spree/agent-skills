@@ -307,7 +307,7 @@ Use it when the record is internal (log, join table), only reachable through a p
 
 - **Don't add FK constraints** or Rails enums; keep `foreign_key: false` and string statuses.
 - **Extending core models** (e.g. `brand_id` on products) is a model extension (`Spree.model_extensions.add`) + `Spree::Product.additional_permitted_attributes += [:brand_id]` (never `<<` — the array is frozen). See `spree-model-extensions`.
-- **Jobs, rake tasks, console:** store-scoped records need a store. Set `Spree::Current.store = store` (don't rely on `Spree::Store.default`, which can be nil).
+- **Jobs, tasks, console:** store-scoped records need a store. Set `Spree::Current.store = store` (don't rely on `Spree::Store.default`, which can be nil).
 - **Custom read-only member actions** — add them to `read_actions` in the controller so they map to `read_*` instead of `write_*`.
 
 ## Where to read further

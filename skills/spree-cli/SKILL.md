@@ -151,13 +151,13 @@ A **validation error** (`422`, `code: validation_error`) puts per-attribute mess
 **Every command goes through the CLI.** Don't run `bin/rails`, `rake` or `bundle` on their own: use `spree task <name>` for a Spree task and `spree exec <command>` for anything else. In a scaffolded project (Docker dev stack), these commands run inside the web container. In an app without Docker, install the CLI globally and set `SPREE_CLI_RUNNER=direct`: the commands listed under [Inside a deployed image](#inside-a-deployed-image) then run in the app's directory (see `spree-project`).
 
 ```bash
-spree console                           # Rails console: Spree::Cart.find_by_prefix_id!('cart_…')
+spree console                           # console: Spree::Cart.find_by_prefix_id!('cart_…')
 spree shell                             # interactive bash in the web container (alias: spree bash)
 spree test spec/models/spree/brand_spec.rb:15   # RSpec with RAILS_ENV=test; args pass straight through
 spree logs                              # web logs (spree logs worker for jobs)
 spree db:console                        # psql against the dev database
 spree add dashboard                     # scaffold apps/dashboard (or: spree add seller-dashboard)
-spree plugin new brands                 # scaffold a dashboard plugin repo (the Rails engine half is a separate spree_extension gem)
+spree plugin new brands                 # scaffold a dashboard plugin repo (the gem half is a separate spree_extension gem)
 spree encryption init [--print]         # add Active Record encryption keys to .env (never overwrites; --print only prints a set)
 spree add mcp                           # add the Admin MCP server gem (spree_mcp) — see spree-mcp
 spree add paypal                        # add spree_paypal_checkout at the project's Spree version (6.0.3+)

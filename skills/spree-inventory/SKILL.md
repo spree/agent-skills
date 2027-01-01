@@ -157,7 +157,7 @@ Both documents are received the same way: each physical delivery is a `Spree::St
 - Scope everything to the store: `Spree::StockLevel.for_store(store)`, `store.stock_locations` — never unscoped `Spree::StockLevel.all` in a multi-store app.
 - Don't mutate counters directly (`update_column(:count_on_hand, …)`, `increment!(:reserved_count)`); use `restock`/`adjust`/services or the API. If you did, run `spree:stock:recount_levels` (fixes reserved/incoming only — on hand/allocated are the ledger's job; fix those with an `adjust`).
 - "In stock" in admin lists and `StockLevel.in_stock` subtract reservations; `StockLevel#in_stock?` / `available_count` don't. Pick the figure that matches the question.
-- Jobs, rake tasks and console scripts must set `Spree::Current.store` — `Spree::Store.default` can be nil and store preferences (reservation TTL, tracking, low-stock threshold) read through it.
+- Jobs, tasks and console scripts must set `Spree::Current.store` — `Spree::Store.default` can be nil and store preferences (reservation TTL, tracking, low-stock threshold) read through it.
 - Registering custom stock splitters belongs in `Rails.application.config.after_initialize` (core reassigns `Spree.stock_splitters` there) — see spree-fulfillment.
 
 ## Testing

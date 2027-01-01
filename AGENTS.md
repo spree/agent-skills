@@ -38,7 +38,7 @@ Users run Spree in their own infrastructure. Everything is opt-in customization.
 
 - All Spree code is namespaced under `Spree::`; models inherit from `Spree.base_class`, not `ApplicationRecord` directly.
 - Use `Spree.customer_class` (default `Spree::Customer`) and `Spree.admin_user_class` (default `Spree::AdminUser`) — never hardcode the class. `Spree.user_class` is deprecated.
-- Always scope queries through the current store (`current_store.products`, not `Spree::Product.all`). Multi-store apps share a database; un-scoped queries leak data across stores. `Spree::Store.default` can return `nil` — set `Spree::Current.store` in jobs, rake tasks and tests.
+- Always scope queries through the current store (`current_store.products`, not `Spree::Product.all`). Multi-store apps share a database; un-scoped queries leak data across stores. `Spree::Store.default` can return `nil` — set `Spree::Current.store` in jobs, tasks and tests.
 - **Cart and Order are separate models.** `Spree::Cart` (`cart_…`) is the shopping/checkout phase; completing it creates an immutable `Spree::Order` (`or_…`). Records owned by either side (line items, payments, fulfillments, tax lines, discounts, fees) use `#owner`.
 - **No state machines.** Status fields are plain string `status` columns declared with `has_status`; transitions happen in `Spree::Workflow` classes. Don't add state machines and don't convert statuses to Rails enums.
 - **Side effects go in workflow hooks or event subscribers**, not `after_*` callbacks or decorators on business methods. `Spree.hooks.register('carts.complete.before_finalize', …)` for in-flow logic; `publish_event` + subscribers for reactions.

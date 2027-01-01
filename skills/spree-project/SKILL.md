@@ -36,7 +36,7 @@ If `spree` isn't on PATH, use `pnpm exec spree …` or `npx @spree/cli …`. Nev
 | Task | Command |
 |---|---|
 | Run the stack | `spree dev` |
-| Rails console | `spree console` |
+| Console | `spree console` |
 | Shell in the container | `spree shell` |
 | Install + run migrations | `spree migrate` |
 | Generator | `spree generate api_resource Brand …` (bare names auto-prefix `spree:`) |
@@ -77,7 +77,7 @@ Two places keep native commands: an extension's own directory (`bundle exec rake
 
 ```text
 my-store/
-├── server/                 # The Spree API — a full Rails 8.1 app (spree-starter). Your Ruby code lives here.
+├── server/                 # The Spree API — your Spree app (spree-starter). Your Ruby code lives here.
 │   ├── app/{models,services,workflows,subscribers,controllers,serializers}/
 │   ├── config/initializers/spree.rb   # hooks, registries, dependencies, subscribers
 │   ├── Dockerfile          # builds the production image (API + dashboard) on ghcr.io/spree/spree-base:6
@@ -103,7 +103,7 @@ my-store/
 - **Inherit from `Spree.base_class`** (defaults to `Spree::Base`), not `ApplicationRecord`. It brings preferences, prefixed IDs, ransack allowlists, document numbers, `additional_permitted_attributes`.
 - **Users are two classes:** `Spree.customer_class` (default `Spree::Customer`, table `spree_customers`, `cust_…`) and `Spree.admin_user_class` (`Spree::AdminUser`, `adm_…`). Never hardcode either. `Spree.user_class` is a deprecated alias.
 - **Scope every query through the store**: `current_store.products`, `store.orders` — never `Spree::Order.all` in request code. In dev/test `SPREE_STORE_SCOPE_GUARD=log|raise|off` flags unscoped queries.
-- **`Spree::Current`** carries per-request `store`, `channel`, `market`, `currency`, `locale`. `Spree::Current.store` falls back to `Spree::Store.default`, which **can be nil** (no store flagged default) — set `Spree::Current.store = store` explicitly in jobs, rake tasks and specs. Assigning it also arms the dev/test `StoreScopeGuard` for the rest of that job/script, so unscoped queries there get flagged too (wrap deliberately global lookups in `Spree::StoreScopeGuard.skip { … }`). An installation-wide job (a nightly sweep over every store's records) must run each record in **its own** store, or its emails, events and store settings come from the default store. Use `Spree::Current.with_store(store) { … }`, which starts from a clean context and restores the previous one afterwards. Jobs subclassing `Spree::BaseJob` can call the private `each_store_of(relation) { |store_records| … }`, which core's own sweeps (stale drafts, expired carts, time-based collections, payouts) use.
+- **`Spree::Current`** carries per-request `store`, `channel`, `market`, `currency`, `locale`. `Spree::Current.store` falls back to `Spree::Store.default`, which **can be nil** (no store flagged default) — set `Spree::Current.store = store` explicitly in jobs, tasks and specs. Assigning it also arms the dev/test `StoreScopeGuard` for the rest of that job/script, so unscoped queries there get flagged too (wrap deliberately global lookups in `Spree::StoreScopeGuard.skip { … }`). An installation-wide job (a nightly sweep over every store's records) must run each record in **its own** store, or its emails, events and store settings come from the default store. Use `Spree::Current.with_store(store) { … }`, which starts from a clean context and restores the previous one afterwards. Jobs subclassing `Spree::BaseJob` can call the private `each_store_of(relation) { |store_records| … }`, which core's own sweeps (stale drafts, expired carts, time-based collections, payouts) use.
 - **No state machines, no enums for lifecycles.** Statuses are string `status` columns declared with `has_status` (`Spree::HasStatus`); transitions are **workflows** (`app/workflows`). Extend with `Model.add_status('on_hold', after: 'approved')` — plus your own workflow to move records into it. See `spree-workflows`.
 - **`belongs_to` is required by default** — pass `optional: true` when the FK may be nil, or saves fail with "… must exist". Always pass `class_name:` and an explicit `dependent:` on `has_many`.
 - **No DB foreign keys on business tables**; add an index instead. Uniqueness validations are store-scoped in core.
@@ -132,7 +132,7 @@ Walk this list top-down — higher options are cheaper and survive upgrades bett
 10. **Dependencies** — last resort, to replace a whole workflow/service/serializer: `Spree.cart_add_item_workflow = 'MyApp::Carts::AddItem'` (`spree-dependencies`).
 11. **Decorators** — last resort, only to change what an existing method does (`spree-decorators`).
 
-Admin UI changes happen in the React dashboard via plugins (`spree-dashboard`, `spree-dashboard-plugins`), not in Rails views.
+Admin UI changes happen in the React dashboard via plugins (`spree-dashboard`, `spree-dashboard-plugins`), not in backend views.
 
 ## Common CLI commands
 

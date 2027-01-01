@@ -18,7 +18,7 @@ Spree has no server-rendered admin or storefront, so there are no Capybara featu
 A test earns its place when it would fail if your own logic broke.
 
 - **Test:** your validations with a rule in them, workflow hooks, subscribers, calculators, scopes, permissions, and every bug you fix. Run a regression test without the fix once and see it fail — some pass either way.
-- **Don't test:** plain Rails validations and associations, strong params, or behavior Spree already guarantees.
+- **Don't test:** plain model validations and associations, strong params, or behavior Spree already guarantees.
 - **Test a rule once, at the lowest layer that shows it.** An API spec for an endpoint checks the request, response and permissions, not every model rule again.
 - Add a case to the `describe` block that covers the subject instead of opening a parallel one.
 - Create only the records the test is about. Creating records is what makes a Spree suite slow.

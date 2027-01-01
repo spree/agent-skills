@@ -48,7 +48,7 @@ The React dashboard (`@spree/dashboard`, served at `/dashboard` by `spree_dashbo
 
 - Staff sign in and the **JWT lives in memory only** (5-minute default lifetime, `admin_jwt_expiration`). The refresh token is an **HttpOnly, signed cookie** scoped to `/api/v3/admin/auth`. JavaScript can't read it, and it rotates on every refresh.
 - Over HTTPS the cookie is `SameSite=None; Secure`. Over plain HTTP it falls back to `SameSite=Lax` (dev only).
-- **Same-origin** (the default: dashboard served by Rails at `/dashboard`) needs no CORS or cookie configuration.
+- **Same-origin** (the default: dashboard served by Spree at `/dashboard`) needs no CORS or cookie configuration.
 - **Cross-origin** (dashboard on a CDN): HTTPS on both sides, **and** add the dashboard origin under **Settings → Allowed Origins** (`Spree::AllowedOrigin`, `/api/v3/admin/allowed_origins`). The starter's `config/initializers/cors.rb` consults that table for `/api/v3/admin/*` with `credentials: true`. CSRF protection for the cookie is SameSite plus the strict origin allowlist, so keep the list exact and short. From 6.1 the Admin and Seller API endpoints that set or use the session cookie (sign-in, refresh, sign-out, invitation acceptance, password reset, first-run setup) check the origin themselves: a browser request from an origin that is neither the API's own nor on the list answers `403`. Adding or changing an origin needs the admin role, or an API key with `write_all`; `write_api_keys` is no longer enough. New installations list `http://localhost` only in development: remove it from a production store upgraded from 6.0.
 - **Gating in the UI is not authorization.** The dashboard hides buttons based on `GET /api/v3/admin/me` permission keys, but the API gate enforces them. Any dashboard plugin action must hit an endpoint that declares `scoped_resource` (see `spree-auth-permissions`). To limit staff further, use the controller's scoped query or a workflow `validate` hook (see `spree-auth-permissions`).
 - Staff SSO: register `OidcStrategy` and optionally remove `:email` from `Spree.admin_authentication_strategies`. Staff accounts are never auto-provisioned from the IdP.
@@ -104,7 +104,7 @@ end
 ```
 
 - Never use `origins '*'` together with `credentials: true`. The admin, and a cross-origin seller panel, must use the Allowed Origins table.
-- Set CSP on the app that renders HTML. For a Next.js storefront that means the Next app, not Rails. The Rails side mainly serves JSON plus the dashboard.
+- Set CSP on the app that renders HTML. For a Next.js storefront that means the Next app, not Spree. The Spree backend mainly serves JSON plus the dashboard.
 
 ## Webhooks
 

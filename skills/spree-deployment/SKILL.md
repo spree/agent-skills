@@ -1,6 +1,6 @@
 ---
 name: spree-deployment
-description: Use when deploying a Spree 6 application to production or scaling it — Docker image builds on the Spree base image (`spree-base`), Render/AWS/Railway/Kubernetes/VPS, required environment variables, Solid Queue (jobs in Puma vs a dedicated `bin/jobs` worker), Solid Cache, optional Sidekiq/Redis, the Mission Control `/jobs` dashboard, serving the React dashboard at `/dashboard` or from a static host, migrations on boot, the CLI inside the image, S3/R2 storage, CDN_HOST, Meilisearch, PostgreSQL/MySQL/SQLite, and observability (spree_opentelemetry, Sentry). Common phrasings include "deploy Spree", "Spree Docker image", "spree build --production", "docker build --pull", "Render deploy", "Spree environment variables", "split the worker", "SOLID_QUEUE_IN_PUMA", "jobs not running", "/jobs dashboard locked", "dashboard 404 in production", "images point at localhost", "S3 setup", "Sidekiq instead of Solid Queue", "OpenTelemetry tracing". Spree-specific bits only — generic Rails deployment is out of scope.
+description: Use when deploying a Spree 6 application to production or scaling it — Docker image builds on the Spree base image (`spree-base`), Render/AWS/Railway/Kubernetes/VPS, required environment variables, Solid Queue (jobs in Puma vs a dedicated `bin/jobs` worker), Solid Cache, optional Sidekiq/Redis, the Mission Control `/jobs` dashboard, serving the React dashboard at `/dashboard` or from a static host, migrations on boot, the CLI inside the image, S3/R2 storage, CDN_HOST, Meilisearch, PostgreSQL/MySQL/SQLite, and observability (spree_opentelemetry, Sentry). Common phrasings include "deploy Spree", "Spree Docker image", "spree build --production", "docker build --pull", "Render deploy", "Spree environment variables", "split the worker", "SOLID_QUEUE_IN_PUMA", "jobs not running", "/jobs dashboard locked", "dashboard 404 in production", "images point at localhost", "S3 setup", "Sidekiq instead of Solid Queue", "OpenTelemetry tracing". Spree-specific bits only — generic deployment is out of scope.
 ---
 
 # Deploying Spree
@@ -31,7 +31,7 @@ spree build --production --tag registry.example.com/my-store:v42
 docker build --pull . -f server/Dockerfile -t my-store
 ```
 
-Build from the **project root** as context: the Dockerfile finds `server/` (Rails) and `apps/dashboard/` (your customized dashboard) and bakes your dashboard build into the image. Without `apps/dashboard/`, the stock dashboard is baked in. `spree build --production` recognizes a Dockerfile on the Spree base image, and the older layout-aware one by its `.spree-custom-app` marker (`.spree-custom-dashboard` in the first release); without either it falls back to building with `server/` as the context. So if your `server/Dockerfile` predates both, move it onto the base image (below) — otherwise you ship the stock dashboard over your customized one.
+Build from the **project root** as context: the Dockerfile finds `server/` (your Spree app) and `apps/dashboard/` (your customized dashboard) and bakes your dashboard build into the image. Without `apps/dashboard/`, the stock dashboard is baked in. `spree build --production` recognizes a Dockerfile on the Spree base image, and the older layout-aware one by its `.spree-custom-app` marker (`.spree-custom-dashboard` in the first release); without either it falls back to building with `server/` as the context. So if your `server/Dockerfile` predates both, move it onto the base image (below) — otherwise you ship the stock dashboard over your customized one.
 
 Uncustomized stores can run the official multi-arch image `ghcr.io/spree/spree:<version>` directly.
 
@@ -83,7 +83,7 @@ Puma: `PORT` (3000), `RAILS_MAX_THREADS` (3), `WEB_CONCURRENCY` (1; `auto` = one
 
 ## Migrations, seeds, and upgrades
 
-- The image entrypoint (`bin/docker-entrypoint`) runs `bin/rails db:prepare` **only when the container command is the Rails server** — creates + seeds on first boot, migrates on later boots. `bin/jobs` workers don't migrate.
+- The image entrypoint (`bin/docker-entrypoint`) runs `bin/rails db:prepare` **only when the container command is the Spree server** — creates + seeds on first boot, migrates on later boots. `bin/jobs` workers don't migrate.
 - **First boot:** run it once before scaling out — a release/init job running `spree exec bin/rails db:prepare`, or a single web replica. Rails' migration advisory lock (PostgreSQL/MySQL) serializes migrations only, not database creation, schema load or seeding, so replicas racing on an empty database can collide or double-seed.
 - **Later boots:** several web replicas migrating at once is fine on PostgreSQL/MySQL (the advisory lock). If your platform has a release/pre-deploy phase and you want failed migrations to block the rollout, run `spree migrate` there instead.
 - After upgrading Spree, run the upgrade steps once per environment, from the command line, after the new release is deployed: `spree upgrade` inside the image (below; idempotent, `--plan` to preview). The entrypoint does **not** run it, and it doesn't belong in a deploy script. See the `spree-upgrade` skill.
@@ -99,7 +99,7 @@ An image built on the Spree base image has the `spree` CLI inside. The image set
 | `spree migrate:status`, `spree migrate:rollback` | As on your machine |
 | `spree task <name>` | The Spree task, e.g. `spree task search:reindex` |
 | `spree upgrade` | Only the post-deploy upgrade steps, with `--plan`, `--step` and `--to` |
-| `spree console` | The Rails console |
+| `spree console` | The console |
 | `spree seed` | The seeds |
 | `spree exec <command>` | The command, unchanged |
 

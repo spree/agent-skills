@@ -125,7 +125,7 @@ curl -X POST "$API/api/v3/platform/stores" \
 - **New models** generated with `spree generate model` / `api_resource` inherit `Spree.base_class` and are scoped automatically. Re-run `spree generate spree_multi_tenant:stamp` after their migration so the table gets `store_id` and its unique indexes get the store scope. Don't declare `belongs_to :store` for scoping — acts_as_tenant does it.
 - **Bulk writes bypass isolation**: `insert_all`, `upsert_all` and raw SQL — set `store_id` on every row yourself.
 - **Never** use `Spree::Store.default` / `Spree::Store.first` in tenant code — it's whichever store came first on the platform. Use `Spree::Current.store`. `SpreeMultiTenant.current_store` returns the scoping store and, unlike `Spree::Current.store`, never falls back to the default.
-- **Explicit context** — the console, `rails runner`, rake and platform-wide jobs start with no store:
+- **Explicit context** — the console, scripts, tasks and platform-wide jobs start with no store:
 
   ```ruby
   store = Spree::Store.find_by_prefix_id!('store_UkLWZg9DAJ')

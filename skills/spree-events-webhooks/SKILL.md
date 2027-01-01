@@ -191,7 +191,7 @@ Use in data migrations and backfills so you don't flood webhooks.
 
 ### Store context matters
 
-Every event records `store_id` from `Spree::Current.store`. Webhook delivery **skips events with no store**, and endpoints only receive events from their own store. In jobs, rake tasks and console scripts set it explicitly:
+Every event records `store_id` from `Spree::Current.store`. Webhook delivery **skips events with no store**, and endpoints only receive events from their own store. In jobs, tasks and console scripts set it explicitly:
 
 ```ruby
 Spree::Current.store = order.store
