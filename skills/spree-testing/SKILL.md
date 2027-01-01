@@ -67,7 +67,7 @@ spree test spec/models/spree/brand_spec.rb:15    # file / line; any rspec flags 
 spree exec env RAILS_ENV=test bundle exec rspec …  # app without Docker (SPREE_CLI_RUNNER=direct)
 ```
 
-`spree test` works from a cold stack (it falls back to a one-off container). After adding migrations in an app without Docker: `spree exec bin/rails db:test:prepare`.
+`spree test` works from a cold stack (it falls back to a one-off container). In an app without Docker, create the test database once with `spree exec env RAILS_ENV=test bin/rails db:create`; after adding migrations there: `spree exec bin/rails db:test:prepare`.
 
 ## Test data
 

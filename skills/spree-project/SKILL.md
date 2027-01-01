@@ -63,7 +63,7 @@ export SPREE_CLI_RUNNER=direct
 |---|---|
 | `spree migrate` | `spree task install:migrations && spree migrate` |
 | `spree dev` | Start the app's own server: `spree exec bin/dev` if the app has that file, otherwise `spree exec bin/rails server` |
-| `spree test spec/models/…` | `spree exec env RAILS_ENV=test bundle exec rspec spec/models/…` |
+| `spree test spec/models/…` | `spree exec env RAILS_ENV=test bin/rails db:create` once, then `spree exec env RAILS_ENV=test bundle exec rspec spec/models/…` |
 | `spree sample-data` | `spree task load_sample_data` |
 | `spree encryption init --print` | `spree exec bin/rails db:encryption:init` |
 | `spree add --gem <gem>` | Add it to the `Gemfile`, `spree exec bundle install`, then `spree generate <gem>:install` |

@@ -119,7 +119,9 @@ For the full command reference see `dist/developer/cli/commands.md` in the insta
 ```bash
 spree test                             # whole suite
 spree test spec/models/...:42          # one example
-spree exec env RAILS_ENV=test bundle exec rspec  # app without Docker (SPREE_CLI_RUNNER=direct)
+# App without Docker (SPREE_CLI_RUNNER=direct)
+spree exec env RAILS_ENV=test bin/rails db:create  # once, creates the test database
+spree exec env RAILS_ENV=test bundle exec rspec
 
 # Only when developing a Spree engine or extension:
 bundle exec rake test_app               # regenerate the dummy app (after schema changes)
