@@ -146,7 +146,7 @@ production:
     schedule: every hour at minute 27
 ```
 
-Both are cheap no-ops on a store without sellers. The per-seller interval logic runs inside them, so don't try to express it in cron. From 6.1, `spree task install:recurring_jobs` adds them when the file lacks them (in development; review and commit), and `DRY_RUN=1 bin/rails spree:install:recurring_jobs` lists what is missing.
+Both are cheap no-ops on a store without sellers. The per-seller interval logic runs inside them, so don't try to express it in cron. From 6.1, `spree task install:recurring_jobs` adds them when the file lacks them (in development; review and commit), and `spree task install:recurring_jobs DRY_RUN=1` lists what is missing.
 
 **Payout providers.** Providers are registered in `Spree.payout_providers` and chosen per store:
 - `Spree::PayoutProvider::System` is the default. It keeps the books and moves no money.
@@ -187,7 +187,7 @@ The full namespace table, operator Admin endpoints and routes are in **[referenc
 - It ships **English, Arabic, Dutch (6.1), French, German, Japanese, Polish, Simplified Chinese and Vietnamese** (`src/locales/{en,ar,de,fr,ja,nl,pl,vi,zh-CN}.json`). Each seller user picks a language in the account dialog; it's saved as `selected_locale` on their account (`PATCH /seller/me`) and adopted at sign-in on any browser. Switching reloads the page. To add a language, drop another `src/locales/<code>.json` into the panel — it's discovered from the bundle files, not the API. There's no branding config: restyle through Tailwind and override translation keys for copy.
 - The account dialog edits the signed-in person (name, photo, language) via `PATCH /seller/me`; the seller business (public profile) is `PATCH /seller/profile`. Keep that split in custom UIs.
 
-For sample data in development, run `spree task sellers:sample_data` (native: `bin/rails spree:sellers:sample_data`). It signs in as `seller@example.com` / `spree123` and refuses to run outside development and test.
+For sample data in development, run `spree task sellers:sample_data`. It signs in as `seller@example.com` / `spree123` and refuses to run outside development and test.
 
 ## Gotchas
 
@@ -200,7 +200,7 @@ For sample data in development, run `spree task sellers:sample_data` (native: `b
 - **Raising `GatewayError` on a timeout in a payout provider** re-sends money. Raise `Spree::Core::AmbiguousGatewayError` instead.
 - **Keep payout webhook handlers idempotent.** Match payouts by `(provider, reference)`, never by amount or recency.
 - **Seller-scoped custom endpoints** must root every lookup in the current seller and return 404, not 403, for other sellers' records.
-- The `spree:sellers:sample_data` rake task is dev/test only.
+- `spree task sellers:sample_data` is dev/test only.
 
 ## Where to read further
 

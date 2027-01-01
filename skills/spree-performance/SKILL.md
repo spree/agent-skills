@@ -73,7 +73,7 @@ So a CDN in front of the API can cache guest catalog traffic — configure it to
 
 - **Database provider** (`Spree::SearchProvider::Database`, default): text search is a leading-wildcard `LIKE` over product names/SKUs (plus custom fields whose definitions are marked searchable), then Ransack filters. Fine for small catalogs; degrades past roughly 10K products. `pg_trgm` is enabled by a core migration on PostgreSQL — if you add a trigram index, `EXPLAIN` the generated SQL first so the index matches the actual expression.
 - **Meilisearch** (`spree_meilisearch` gem, `Spree.search_provider = 'SpreeMeilisearch::SearchProvider'`): the right choice for medium/large catalogs and faceting.
-  - Every product create/update commit enqueues `Spree::SearchProvider::IndexJob` (queue `Spree.queues.search`, retries with backoff) per store. Bulk imports generate a flood — route `search` to its own low-priority queue, or reindex once after the import: `bin/rails spree:search:reindex` (`spree task search:reindex`).
+  - Every product create/update commit enqueues `Spree::SearchProvider::IndexJob` (queue `Spree.queues.search`, retries with backoff) per store. Bulk imports generate a flood — route `search` to its own low-priority queue, or reindex once after the import: `spree task search:reindex`.
   - Reindex after changing index settings/presenter fields.
 
 ## Images

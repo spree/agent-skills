@@ -5,7 +5,7 @@ description: Use when the user wants to replace a whole Spree 6 service, workflo
 
 # Spree Dependencies (swapping whole classes)
 
-> Commands use the Spree CLI (`spree …`). On a classic Rails app without the CLI, run `bin/rails …` / `bundle exec rake …` from the app root. Paths assume the Rails app lives in `server/`.
+> Commands use the Spree CLI (`spree …`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`).
 
 `Spree.dependencies` lets you replace a core class — a service, a workflow, a serializer — with your own. **Treat it as a last resort, like a decorator** (`spree-decorators`): it ties the app to Spree's internals. Spree's code calls `Spree.cart_add_item_workflow.call(...)`, never `Spree::Carts::AddItem.call(...)`, so your replacement runs everywhere: Store API, Admin API, dashboard, jobs, imports.
 

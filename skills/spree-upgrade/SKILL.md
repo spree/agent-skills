@@ -1,16 +1,16 @@
 ---
 name: spree-upgrade
-description: Use when the user wants to upgrade Spree to a newer version, or asks how the upgrade machinery works. Common phrasings include "upgrade Spree", "bump Spree", "how do I upgrade", "upgrade to 6.1", "what's the upgrade process", "run the Spree upgrade", "npx @spree/cli@latest upgrade", "spree upgrade --plan", "spree upgrade --yes", "--no-base-image", "rake spree:upgrade", "re-run one upgrade step", "upgrade in production". Covers the version-agnostic flow for Spree 6 projects — the `spree upgrade` CLI on prebuilt-image and ejected projects, the `rake spree:upgrade` task and its manifests, retrying single steps, the move onto the Spree base image, running the data steps in production, and the 6.0 → 6.1 checklist. For the Spree 5.x → 6.0 major hop, also load spree-upgrade-5-to-6.
+description: Use when the user wants to upgrade Spree to a newer version, or asks how the upgrade machinery works. Common phrasings include "upgrade Spree", "bump Spree", "how do I upgrade", "upgrade to 6.1", "what's the upgrade process", "run the Spree upgrade", "npx @spree/cli@latest upgrade", "spree upgrade --plan", "spree upgrade --yes", "--no-base-image", "spree:upgrade task", "re-run one upgrade step", "upgrade in production". Covers the version-agnostic flow for Spree 6 projects — the `spree upgrade` CLI on prebuilt-image and ejected projects, the upgrade steps and their manifests, retrying single steps, the move onto the Spree base image, running the data steps in production, and the 6.0 → 6.1 checklist. For the Spree 5.x → 6.0 major hop, also load spree-upgrade-5-to-6.
 ---
 
 # Upgrading Spree
 
 Every Spree upgrade has the same stages:
 
-1. **Update the server** — pull the new Spree image, or `bundle update` the `spree*` gems on an ejected project.
+1. **Update the server** — pull the new Spree image, or update the `spree*` gems on an ejected project.
 2. **Update the `@spree/*` packages** and the agent skills.
-3. **Migrate the schema** — copy new migrations out of the gems (`spree:install:migrations`) and run `db:migrate`.
-4. **Run the upgrade steps** — `rake spree:upgrade` runs the version-specific steps listed in the upgrade manifests shipped inside `spree_core`.
+3. **Migrate the schema** — copy new migrations out of the gems and run them (`spree migrate`).
+4. **Run the upgrade steps** — the version-specific steps listed in the upgrade manifests shipped inside `spree_core`.
 
 Then a manual stage: **review the upgrade guide** for your hop (behavior changes, config moves, code that needs editing). The automated part never covers everything.
 
@@ -22,8 +22,8 @@ Then a manual stage: **review the upgrade guide** for your hop (behavior changes
 
 | Project | How you run it |
 |---|---|
-| `create-spree-app` (Docker + `@spree/cli`, Rails app in `server/` — older projects: `backend/`), on the prebuilt image or ejected | `npx @spree/cli@latest upgrade` |
-| Classic Rails app with Spree gems at the repo root (no Docker/CLI) | the native commands below |
+| `create-spree-app` (Docker + `@spree/cli`, Spree app in `server/` — older projects: `backend/`), on the prebuilt image or ejected | `npx @spree/cli@latest upgrade` |
+| Spree app at the repo root, no Docker | the CLI with `SPREE_CLI_RUNNER=direct` — see [Apps without Docker](#apps-without-docker) |
 | Production (either flavor) | deploy the new release, then run the upgrade steps once from the command line — see [In production](#in-production) |
 
 ### CLI (create-spree-app)
@@ -43,11 +43,11 @@ It works on every project. What it does depends on how the project runs:
 
 | Stage | Prebuilt-image project | Ejected project |
 |---|---|---|
-| Server | Pulls the new Spree image | `bundle update` of every installed `spree*` gem |
+| Server | Pulls the new Spree image | Updates every installed `spree*` gem |
 | Packages | `@spree/cli` and `@spree/docs` in the project root; the dashboard packages and SDKs in `apps/dashboard` and `apps/seller-dashboard` | The same |
 | Agent skills | Updated to the release for the new Spree version, when `skills-lock.json` lists Spree skills | The same |
 | Database | Recreates the containers; migrations run as they start | Installs and runs pending migrations |
-| Upgrade steps | `rake spree:upgrade` | `rake spree:upgrade`, then restarts the app so it loads the new gems |
+| Upgrade steps | Runs them | Runs them, then restarts the app so it loads the new gems |
 
 - No `spree eject` is needed first. Eject only when you want to change backend code.
 - The packages and skills are updated before the database stages. If a migration or step fails, fix the cause and run the command again.
@@ -77,39 +77,42 @@ The stock files replace the project's files even when the project changed them. 
 Spree 6.1 needs `image_processing` 2. Projects created before 6.1 have `gem 'image_processing', '~> 1.2'` in `server/Gemfile`. With that line Bundler keeps Spree on 6.0 **and reports no error**, so the upgrade looks done while nothing moved.
 
 - CLI 3.9.1 and newer removes the 1.x version from that line and updates the gem with Spree.
-- Without the CLI, change the line to `gem 'image_processing'` before `bundle update`.
+- In an app without Docker, change the line to `gem 'image_processing'` before you update the gems.
 - After the upgrade of an ejected project, confirm the version: `grep -E '^    spree_core \(' server/Gemfile.lock`.
 - A project on the prebuilt image has no Gemfile to change.
 
-### Native (classic Rails app, or no CLI)
+### Apps without Docker
+
+With `SPREE_CLI_RUNNER=direct`, `spree upgrade` runs only the upgrade steps, so update the gems and migrate first. From the app's directory:
 
 ```bash
-bundle update $(bundle list --name-only | grep ^spree)    # every installed spree* gem
-bin/rails spree:install:migrations db:migrate
-DRY_RUN=1 bundle exec rake spree:upgrade                  # plan
-bundle exec rake spree:upgrade                            # run the upgrade steps
+npm install -g @spree/cli && export SPREE_CLI_RUNNER=direct
+spree exec sh -c 'bundle update $(bundle list --name-only | grep ^spree)'   # every installed spree* gem
+spree task install:migrations    # copy the new migrations into the app
+spree migrate
+spree upgrade --plan
+spree upgrade
 ```
 
-Update the `@spree/*` packages yourself: `pnpm update "@spree/*"` in the project root and in each dashboard app. CLI flags map 1:1 to env vars on the rake task: `--plan` → `DRY_RUN=1`, `--step <id>` → `STEP=<id>`, `--to <x.y>` → `TO=<x.y>`.
+Update the `@spree/*` packages yourself: `pnpm update "@spree/*"` in each dashboard app.
 
-## How `rake spree:upgrade` works
+## How the upgrade steps work
 
-- Manifests live in the gem at `spree_core/lib/spree/upgrades/<from>_to_<to>/manifest.yml` (dots become underscores: `5_6_to_6_0`, `6_0_to_6_1`). Each lists ordered steps: `id`, `name`, `task` (a rake task) or `task_class` (a maintenance task), `notes`, and optionally `optional: true` (skipped when the task isn't defined, e.g. a provider gem you don't have).
+- Manifests live in the gem at `spree_core/lib/spree/upgrades/<from>_to_<to>/manifest.yml` (dots become underscores: `5_6_to_6_0`, `6_0_to_6_1`). Each lists ordered steps: `id`, `name`, `task` (a task name) or `task_class` (a maintenance task), `notes`, and optionally `optional: true` (skipped when the task isn't defined, e.g. a provider gem you don't have).
 - A normal run walks **every manifest whose `to` is ≤ the installed minor version**, oldest first. An app that skipped a step two versions ago catches up automatically.
 - Every step must be **idempotent** — re-running the whole task on an already-upgraded app is a safe no-op.
-- Manifests hold data steps. From 6.1 the last step of a manifest can also add the scheduled jobs the release needs (below). `bundle update`, migrations and code changes are never in them.
+- Manifests hold data steps. From 6.1 the last step of a manifest can also add the scheduled jobs the release needs (below). Gem updates, migrations and code changes are never in them.
 
 List what the installed gem ships:
 
 ```bash
 spree exec sh -c 'ls "$(bundle info spree_core --path)/lib/spree/upgrades/"'
-# classic: ls "$(bundle info spree_core --path)/lib/spree/upgrades/"
 ```
 
 ## Plan first
 
 ```bash
-spree upgrade --plan                   # or: DRY_RUN=1 bundle exec rake spree:upgrade
+spree upgrade --plan
 ```
 
 Prints every step (id, task, notes) that a real run would execute, in order — plan mode uses the same manifest selection as a real run (every manifest whose `to` ≤ the installed minor, or ≤ `--to` when given). Nothing is executed and the other stages are skipped.
@@ -121,12 +124,12 @@ The plan reads manifests **from the Spree the server runs now**, so before the s
 After a partial failure, fix the cause and re-run only that step (it runs nothing else):
 
 ```bash
-spree upgrade --step migrate_returns        # or: STEP=migrate_returns bundle exec rake spree:upgrade
+spree upgrade --step migrate_returns
 ```
 
-Step ids come from the plan output. If the same id exists in two manifests the task aborts and asks for `TO=` to disambiguate. Some tasks take their own env knobs (`BATCH_SIZE`, `SKIP_INVALID_ROWS=true`, …) — they're documented in each step's `notes`; pass them the same way (`spree task upgrade STEP=… BATCH_SIZE=200`, or `spree exec env BATCH_SIZE=200 bin/rake …`).
+Step ids come from the plan output. If the same id exists in two manifests the command stops; add `--to <x.y>` to pick one. Some tasks take their own env knobs (`BATCH_SIZE`, `SKIP_INVALID_ROWS=true`, …) — they're documented in each step's `notes`; pass them after the task name: `spree task upgrade STEP=migrate_returns BATCH_SIZE=200`. A variable set before `spree` does not reach the container.
 
-You can also invoke the underlying task directly — `spree exec bin/rake <task>` / `bundle exec rake <task>` — which is handy for tasks that aren't in any manifest.
+You can also run the underlying task directly: `spree task <name>` for a Spree task, `spree exec bin/rails <task>` for one outside the `spree:` namespace.
 
 ## Cap the version
 
@@ -148,11 +151,11 @@ From 6.1 the last upgrade step, `install_recurring_jobs` (`spree:install:recurri
 - If the file uses ERB, or its `production:` section is an alias, the step stops, changes nothing and names the jobs to add by hand.
 - To keep a job out, leave its entry in the `production:` section as a comment.
 
-Run it alone with `spree task install:recurring_jobs` (`bin/rails spree:install:recurring_jobs` without the CLI). `DRY_RUN=1` lists what is missing without changing anything.
+Run it alone with `spree task install:recurring_jobs`. Add `DRY_RUN=1` after the name to list what is missing without changing anything.
 
 ## What it does not do
 
-- **Extension upgrades.** `spree upgrade` bumps every installed `spree*` gem, but each extension's own migrations, install generators and breaking changes are yours to run — check its CHANGELOG. Extensions must have a release compatible with the target Spree version or `bundle update` won't resolve.
+- **Extension upgrades.** `spree upgrade` bumps every installed `spree*` gem, but each extension's own migrations, install generators and breaking changes are yours to run — check its CHANGELOG. Extensions must have a release compatible with the target Spree version or the gem update won't resolve.
 - **Config.** Moved settings and new env vars are listed in the upgrade guide, not the manifest.
 - **Your code.** Decorators, subscribers, workflow hooks, dashboard plugins and storefront code referencing renamed or removed APIs have to be audited by hand. The `/spree:audit-upgrade` command in this plugin does a read-only readiness pass.
 - **The storefront and other dependencies.** `@spree/sdk` in `apps/storefront` is yours to bump. Only `@spree/*` packages are updated in the dashboard apps, so a peer dependency a release raises (6.1: `@tanstack/react-router`) is yours too.
@@ -165,17 +168,12 @@ An image built on the Spree base image has the `spree` CLI inside. In a shell in
 
 ```bash
 spree upgrade --plan     # list the steps
-spree upgrade            # run only the upgrade steps: no image pull, no bundle update, no migrations
+spree upgrade            # run only the upgrade steps: no image pull, no gem update, no migrations
 ```
 
 Inside the image the CLI also runs `spree migrate` (pending migrations already in the image; it copies none from the gems), `spree migrate:status`, `spree migrate:rollback`, `spree task <name>`, `spree console`, `spree seed` and `spree exec <command>`. Every other command needs the project's source and tells you to run it on your machine.
 
-Without the CLI (a classic app, or an image not built on the base image):
-
-```bash
-DRY_RUN=1 bundle exec rake spree:upgrade
-bundle exec rake spree:upgrade
-```
+An image not built on the base image, and a server without Docker, needs the CLI installed (`npm install -g @spree/cli`) and `SPREE_CLI_RUNNER=direct` set. The commands are then the same. See `spree-deployment`.
 
 Order: **upgrade in development and commit → deploy (migrations run on boot) → run the upgrade steps on the server**. For big hops, run the steps against a restored copy first to measure duration — several tasks honor `BATCH_SIZE`, and some 5.6 → 6.0 steps must run before later migrations (they say so in their notes).
 
@@ -213,7 +211,7 @@ Spree::Payment.find_each.select { |payment| payment.metadata&.key?('gateway_proc
 
 **After the steps.**
 
-- Meilisearch only: run `spree task search:reindex` once (`bin/rails spree:search:reindex` without the CLI). Until then, buyers limited to curated catalogs find no products, and products do not carry their market restrictions in the index.
+- Meilisearch only: run `spree task search:reindex` once. Until then, buyers limited to curated catalogs find no products, and products do not carry their market restrictions in the index.
 - `apps/dashboard` and `apps/seller-dashboard`: set `"@tanstack/react-router": "^1.171.0"` in `package.json`, then install. An older version fails to type check.
 - A store that loaded the wholesale sample data on 6.0 may still have the buyer `wholesale@example.com` with the password `spree123`. Reset it, or erase the buyer, on any store other people can reach.
 - A store upgraded from 6.0 may still list `http://localhost` under **Settings → Allowed origins**. Remove it from a production store.

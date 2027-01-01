@@ -77,9 +77,13 @@ All share prefixed IDs (`prod_…`, `cart_…`, `or_…`, `variant_…`), `{ dat
 
 ## Project layout and commands
 
-Projects scaffolded with `create-spree-app` put the Rails app in `server/` (older projects: `backend/`, still accepted), the dashboard in `apps/dashboard/`, and use `@spree/cli` to drive the Docker-based dev environment.
+Projects scaffolded with `create-spree-app` put the Spree app in `server/` (older projects: `backend/`, still accepted), the dashboard in `apps/dashboard/`, and use `@spree/cli` to drive the Docker-based dev environment.
 
-**Flavor check first:** classic Rails apps with Spree gems at the repo root (no Docker/CLI) take the native equivalents instead — `bin/rails console`, `bin/rails spree:install:migrations && bin/rails db:migrate`, `bin/rails spree:upgrade`, `bin/rails g spree:api_resource …`. The rake tasks and generators ship in the gems and behave identically; only the wrapper differs. See `skills/spree-project/SKILL.md`.
+**Run every command through `spree`.** Never run or recommend `bin/rails`, `rake` or `bundle` on their own: use `spree task <name>` for Spree tasks and `spree exec <command>` for anything else. Options go after the task name (`spree task install:recurring_jobs DRY_RUN=1`).
+
+**Apps without Docker** (the Spree app is the repo root) use the same CLI: `npm install -g @spree/cli`, `export SPREE_CLI_RUNNER=direct`, and run it from the app's directory. `spree migrate`, `task`, `upgrade`, `console`, `seed` and `exec` work there; generators run as `spree exec bin/rails g spree:api_resource …`. See `skills/spree-project/SKILL.md`.
+
+Native commands stay only inside an extension's own directory, and in Dockerfiles and service start commands.
 
 ```bash
 spree dev                   # run the stack (+ dashboard dev server if apps/dashboard exists)
@@ -88,7 +92,7 @@ spree console | shell | db:console
 spree migrate | migrate:status | migrate:rollback
 spree generate <args>       # bare names auto-prefix to `spree:` (`api_resource` → `spree:api_resource`)
 spree test [path[:line]]   # run specs in RAILS_ENV=test (CLI 3.6+; older CLIs: spree rspec)
-spree task <name>                 # Spree rake tasks; the CLI adds `spree:`, so leave it off
+spree task <name>                 # Spree tasks; the CLI adds `spree:`, so leave it off
 spree exec <command>              # anything else in the container, e.g. `spree exec bin/rails routes`
 spree seed | sample-data | user create | api-key create|list|revoke
 spree encryption init [--print]   # add ACTIVE_RECORD_ENCRYPTION_* keys to .env (never overwrites)
@@ -113,7 +117,7 @@ For the full command reference see `dist/developer/cli/commands.md` in the insta
 ### Testing
 
 ```bash
-spree test                             # or, natively: bundle exec rspec
+spree test                             # whole suite
 spree test spec/models/...:42          # one example
 
 # Only when developing a Spree engine or extension:
@@ -129,7 +133,7 @@ bundle exec rake test_app               # regenerate the dummy app (after schema
 ## Security non-negotiables
 
 - Secrets live in Rails encrypted credentials or env vars — never in the repo, and never in `VITE_*` dashboard variables.
-- Set the three Active Record encryption keys (`ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `_DETERMINISTIC_KEY`, `_KEY_DERIVATION_SALT`) in every environment. Spree encrypts webhook signing secrets, gateway customer IDs and OAuth identity tokens only when they're configured — otherwise plaintext. New projects get a dev set in `.env`; `spree encryption init` adds one to older projects, `spree encryption init --print` (or `bin/rails db:encryption:init`) prints a production set. Never change them once data is encrypted.
+- Set the three Active Record encryption keys (`ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `_DETERMINISTIC_KEY`, `_KEY_DERIVATION_SALT`) in every environment. Spree encrypts webhook signing secrets, gateway customer IDs and OAuth identity tokens only when they're configured — otherwise plaintext. New projects get a dev set in `.env`; `spree encryption init` adds one to older projects, `spree encryption init --print` prints a production set. Never change them once data is encrypted.
 - Webhook receivers MUST verify the HMAC-SHA256 signature with a timing-safe compare and a replay window, and dedupe on the event `id` — failed deliveries are retried with backoff (up to 5 attempts).
 - Resolve every ID from a request through `current_store` (and ownership / the seller) — including IDs inside write bodies — and don't widen Store/Seller API Ransack filters to private data.
 - Publishable keys (`pk_*`) are safe in client code. Secret keys (`sk_*`) are server-to-server only — never in mobile apps or browser JS. Grant them minimum scopes.
@@ -142,7 +146,7 @@ When the task domain matches one of these, read the corresponding `skills/<name>
 
 | Domain | Skill |
 |---|---|
-| Project layout, conventions, CLI vs classic flavor | `spree-project` |
+| Project layout, conventions, running commands through the CLI | `spree-project` |
 | "Where does my customization belong?" — hook vs subscriber vs provider vs model extension vs decorator | `spree-customization` |
 | Workflows and `Spree.hooks` — validate/lifecycle/context hooks, `has_status` | `spree-workflows` |
 | New model + API endpoint (`spree:api_resource` generator); OpenAPI for custom endpoints (rswag, `spree task openapi:generate`) | `spree-resource` |

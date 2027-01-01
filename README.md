@@ -48,7 +48,7 @@ Targets **Spree 6.x**. Working on Spree 5.x? Install the [`v0.3.0`](https://gith
 
 | Skill | When it activates |
 |---|---|
-| `spree-project` | General Spree project context — layout (`server/`, `apps/dashboard`), conventions, CLI vs classic Rails flavor. |
+| `spree-project` | General Spree project context — layout (`server/`, `apps/dashboard`), conventions, running every command through the `spree` CLI. |
 | `spree-customization` | Decision tree for "where does my customization belong" — hook vs subscriber vs provider vs model extension vs decorator. Use FIRST when the pattern isn't obvious. |
 | `spree-workflows` | `Spree::Workflow` and `Spree.hooks` — validate, lifecycle and context hooks; `has_status`. |
 | `spree-resource` | Adding a new model + API endpoint via the `spree:api_resource` generator, or a model-only resource via `spree:model`; documenting custom endpoints in OpenAPI (rswag, `spree task openapi:generate`). |

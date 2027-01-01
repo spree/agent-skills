@@ -26,7 +26,7 @@ Coming from 5.x (`Spree::StockItem`, stock decremented at order completion, `Spr
 `reserved_count` and `incoming_count` are cached counters. If they drift (manual SQL, crashed jobs), recompute them — the task also sweeps expired reservations and prints every corrected row:
 
 ```bash
-spree task stock:recount_levels        # classic: bin/rake spree:stock:recount_levels
+spree task stock:recount_levels     
 ```
 
 (Service: `Spree.stock_level_recount_service`.)
@@ -88,7 +88,7 @@ production:
     schedule: every minute
 ```
 
-Without it, expired holds still stop counting at read time, but rows and `reserved_count` linger until the next recount. New projects already schedule it. From 6.1, `spree task install:recurring_jobs` (in development; `bin/rails spree:install:recurring_jobs` without the CLI) adds every Spree job the file lacks, and `spree upgrade` runs it as its last step.
+Without it, expired holds still stop counting at read time, but rows and `reserved_count` linger until the next recount. New projects already schedule it. From 6.1, `spree task install:recurring_jobs` (in development) adds every Spree job the file lacks, and `spree upgrade` runs it as its last step.
 
 ## Backorders
 

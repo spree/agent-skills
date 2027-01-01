@@ -7,7 +7,7 @@ description: Use FIRST when a Spree 6 customization is on the table and the righ
 
 Spree 6 is built to be extended without forking. The hard part is picking the pattern. Work down the table: options near the top are data or configuration, cheaper to write and untouched by upgrades; options near the bottom couple you to Spree internals.
 
-> Commands use the `spree` CLI form. On a classic Rails app use `bin/rails …` from the app root and drop the `server/` path prefix — see `spree-project`.
+> Commands use the `spree` CLI form. In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`).
 
 ## The decision tree
 

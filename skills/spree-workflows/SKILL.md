@@ -5,7 +5,7 @@ description: Use when the user wants to run custom code inside a Spree 6 busines
 
 # Spree Workflows & Hooks
 
-> Commands use the Spree CLI (`spree …`). On a classic Rails app without the CLI, use `bin/rails …` / `bundle exec rake …` from the app root. Paths below assume the Rails app lives in `server/`.
+> Commands use the Spree CLI (`spree …`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`).
 
 Spree's business logic lives in two kinds of plain Ruby classes, called the same way and returning the same `Spree::ServiceModule::Result`:
 
@@ -150,7 +150,7 @@ Admin draft-order editing uses **twin workflows** with their own keys and the sa
 
 **Full catalog (every workflow, hook, dependency key and reader):** [references/hooks.md](references/hooks.md).
 
-Inspect at runtime (no rake task — use the console):
+Inspect at runtime (there is no task for it, use `spree console`):
 
 ```ruby
 Spree.hooks.workflows                     # { 'carts.add_item' => 'Spree::Carts::AddItem', ... }

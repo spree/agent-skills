@@ -5,7 +5,7 @@ description: Use when the user wants to add a new model, database table, or REST
 
 # Adding a Spree Resource
 
-> Commands use the Spree CLI (`spree …`, Docker, Rails app in `server/`). On a classic Rails app without the CLI, run `bin/rails g spree:api_resource …` from the app root and drop the `server/` prefix from paths (see `spree-project`).
+> Commands use the Spree CLI (`spree …`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`). Generators there run as `spree exec bin/rails g …`.
 
 To add a model exposed through the v3 API, use the `spree:api_resource` generator. One command produces:
 
@@ -181,7 +181,7 @@ Since 6.0.3 a custom endpoint is documented the way core documents its own: rswa
 - **Older projects or extensions** need `spree_dev_tools` 1.0.1 or later (Spree 6.0.3+):
 
   ```bash
-  spree generate spree_dev_tools:openapi          # app (classic: bin/rails g spree_dev_tools:openapi)
+  spree generate spree_dev_tools:openapi          # app
   bundle exec rails g spree_dev_tools:openapi     # extension, from its own directory
   ```
 
@@ -238,7 +238,7 @@ end
 ### Generating and committing
 
 ```bash
-spree task openapi:generate          # app → server/openapi/admin.yaml  (classic: bin/rails spree:openapi:generate)
+spree task openapi:generate          # app → server/openapi/admin.yaml
 bundle exec rake spree:openapi:generate   # extension → openapi/admin.yaml (+ openapi/store.yaml)
 ```
 

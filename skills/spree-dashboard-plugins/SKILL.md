@@ -139,8 +139,7 @@ Either way keep `src/` in `files`: the Vite plugin resolves your package and sca
 
 ```bash
 pnpm add @acme/reviews-dashboard     # in apps/dashboard, then restart the dev server
-# backend half, in server/
-bundle add spree_reviews && bin/rails g spree_reviews:install && bin/rails db:migrate
+spree add --gem spree_reviews        # backend half: adds the gem, runs its installer and migrations
 ```
 
 No host code edits. `spreeDashboardPlugin()` (from `@spree/dashboard/vite`) walks the host's `dependencies` + `devDependencies`, reads each manifest, and for every package with the marker:

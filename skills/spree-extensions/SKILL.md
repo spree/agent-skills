@@ -5,7 +5,7 @@ description: Use when installing a Spree gem (spree_stripe, spree_easypost, spre
 
 # Spree Extensions
 
-> Commands use the `spree` CLI form (Rails app in `server/`). On a classic Rails app use `bundle …` / `bin/rails …` from the app root — see `spree-project`.
+> Commands use the `spree` CLI form (Spree app in `server/`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`).
 
 A Spree 6 extension has **two halves**:
 
@@ -167,7 +167,7 @@ Spree.permissions.register_scope(:reviews, group: :catalog, resources: -> { [Spr
 Spree.hooks.register('products.activate.validate', 'SpreeReviews::RequireDescription')
 
 Rails.application.config.after_initialize do
-  Spree.subscribers << SpreeReviews::ReviewRequestSubscriber   # `bin/rails g spree:subscriber` adds these; pass the class — a String crashed production boot through 6.0.0.beta4
+  Spree.subscribers << SpreeReviews::ReviewRequestSubscriber   # pass the class — a String crashed production boot through 6.0.0.beta4
   Spree.integrations << 'SpreeReviews::Integration'            # if the gem needs per-store credentials
   Spree.model_extensions.add('Spree::Product', 'SpreeReviews::ProductReviews')  # has_many :reviews, as a concern
 end

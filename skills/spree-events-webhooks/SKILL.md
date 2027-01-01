@@ -12,7 +12,7 @@ Spree announces what happened (`order.placed`, `payment.completed`, `fulfillment
 | **Subscribers** | Ruby classes in your Spree app | Your own side effects — ERP sync, custom email, analytics, audit history |
 | **Webhooks** | HTTPS POSTs to external URLs | Another system is the consumer — Next.js storefront, n8n/Zapier/Make, partner apps |
 
-If the reacting code lives outside the Rails app, use a webhook. If it lives inside, use a subscriber.
+If the reacting code lives outside the Spree app, use a webhook. If it lives inside, use a subscriber.
 
 ### Events vs workflow hooks
 
@@ -86,7 +86,7 @@ Full list with payload notes: [references/events.md](references/events.md). The 
 ### Generate one
 
 ```bash
-spree generate subscriber OrderPlaced order.placed order.canceled   # classic: bin/rails g spree:subscriber …
+spree generate subscriber OrderPlaced order.placed order.canceled
 # --sync       → subscribes_to …, async: false
 # --skip-spec  → no spec/subscribers/… file
 ```

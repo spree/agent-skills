@@ -7,7 +7,7 @@ description: Use when the user is writing, running or cleaning up automated test
 
 | Layer | Tooling |
 |---|---|
-| Rails app (`server/`) | RSpec + `spree_dev_tools` — not Minitest. Test data: Spree's record fixtures from 6.2, its Factory Bot factories on 6.0 and 6.1 |
+| Spree app (`server/`) | RSpec + `spree_dev_tools` — not Minitest. Test data: Spree's record fixtures from 6.2, its Factory Bot factories on 6.0 and 6.1 |
 | Dashboard (`apps/dashboard`) | Vitest (unit) + Playwright (e2e), preconfigured |
 | Storefront (`apps/storefront`) | whatever the Next.js app ships with |
 
@@ -25,7 +25,7 @@ A test earns its place when it would fail if your own logic broke.
 
 ## Setup
 
-Projects from `create-spree-app` arrive with RSpec configured. For a classic app:
+Projects from `create-spree-app` arrive with RSpec configured. In an app created another way, add the gem:
 
 ```ruby
 # Gemfile
@@ -35,7 +35,8 @@ end
 ```
 
 ```bash
-bin/rails g spree_dev_tools:install
+spree exec bundle install
+spree generate spree_dev_tools:install      # app without Docker: spree exec bin/rails g spree_dev_tools:install
 ```
 
 The generator runs `rspec:install` if needed and writes `spec/support/{spree,factory_bot,database_cleaner,active_job}.rb`. `spec/support/spree.rb` loads:
@@ -63,10 +64,10 @@ require 'spree/testing_support/record_fixtures'
 ```bash
 spree test                                       # whole suite, in the web container, RAILS_ENV=test
 spree test spec/models/spree/brand_spec.rb:15    # file / line; any rspec flags pass through
-bundle exec rspec …                               # classic app, from the app root
+spree exec bundle exec rspec …                   # app without Docker (SPREE_CLI_RUNNER=direct)
 ```
 
-`spree test` works from a cold stack (it falls back to a one-off container). After adding migrations in a classic app: `bin/rails db:test:prepare`.
+`spree test` works from a cold stack (it falls back to a one-off container). After adding migrations in an app without Docker: `spree exec bin/rails db:test:prepare`.
 
 ## Test data
 

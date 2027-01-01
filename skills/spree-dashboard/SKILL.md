@@ -13,7 +13,7 @@ This skill is for customizing **your own** dashboard app. To ship a customizatio
 
 ```
 my-store/
-├── server/                 # Rails app (Spree gems, Admin API) — `backend/` in older projects
+├── server/                 # Spree app (Spree gems, Admin API) — `backend/` in older projects
 └── apps/
     ├── dashboard/          # the "host app" — you own this
     │   ├── src/main.tsx        # mounts <Dashboard>, imports plugins + virtual:spree-dashboard-plugins

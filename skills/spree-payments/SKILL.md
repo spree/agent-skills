@@ -107,7 +107,7 @@ spree add --gem spree_razorpay_checkout   # not in the catalog; also runs its in
 spree restart
 ```
 
-Classic Rails app: `bundle add … && bin/rails g …:install`. Then create the payment method in the dashboard (Settings → Payments) and register its webhook URL (`payment_method.webhook_url` → `/api/v3/webhooks/payments/pm_…`) with the provider. `spree_stripe` is the reference implementation (sessions, setup sessions, webhooks, wallets, Stripe Connect payouts).
+Then create the payment method in the dashboard (Settings → Payments) and register its webhook URL (`payment_method.webhook_url` → `/api/v3/webhooks/payments/pm_…`) with the provider. `spree_stripe` is the reference implementation (sessions, setup sessions, webhooks, wallets, Stripe Connect payouts).
 
 ## Two flows
 

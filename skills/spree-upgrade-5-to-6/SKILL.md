@@ -9,7 +9,7 @@ Spree 6.0 is the breaking-change release. Cart and Order are separate models, st
 
 For the wider picture — what Spree 6 is now (headless, Docker backend, TypeScript and Ruby, MCP, CLI) and which business features are new — read https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions.md first.
 
-The upgrade is: **preconditions → gems → migrations → backfills → code fixes → behavioral review.** Budget real time for the last two; the rake part is the easy part.
+The upgrade is: **preconditions → gems → migrations → backfills → code fixes → behavioral review.** Budget real time for the last two; running the upgrade is the easy part.
 
 Generic mechanics (`spree upgrade` flags, `STEP=`, running the steps in production) are in the **spree-upgrade** skill. This skill is the 6.0-specific playbook.
 
@@ -17,14 +17,14 @@ Spree 6.1 is out, and its guide asks you to be on 6.0 first. Land on 6.0 (keep t
 
 ## 1. Preconditions — do these before touching the Gemfile
 
-- [ ] **Be on 5.6.x, fully upgraded.** The 6.0 manifest assumes the 5.6 schema. Land on 5.6 first (`spree upgrade --to 5.6`, or bump to `~> 5.6` and run `bundle exec rake spree:upgrade`). The 6.0 run also replays the 5.4→5.5 and 5.5→5.6 backfills, but that doesn't replace being on 5.6.
+- [ ] **Be on 5.6.x, fully upgraded.** The 6.0 manifest assumes the 5.6 schema. Land on 5.6 first (`spree upgrade --to 5.6`). The 6.0 run also replays the 5.4→5.5 and 5.5→5.6 backfills, but that doesn't replace being on 5.6.
 - [ ] **Rails 8.1.** `spree_core` 6.0 requires `rails >= 8.1, < 8.2`; Ruby ≥ 3.2. Do the Rails bump (and its own deprecations) as a separate commit if you can.
 - [ ] **Back up the database** and rehearse on a restored copy. Several backfills rewrite money, stock and customer rows; measure how long they take.
 - [ ] **Gemfile swaps:**
   - remove `spree_admin` and `spree_storefront` (gone — replaced by the React dashboard and the Next.js storefront);
   - add `spree_dashboard` (serves the admin at `/dashboard`) — skip it for API-only deployments;
   - add `spree_meilisearch` if `Spree.search_provider` points at Meilisearch;
-  - every other `spree_*` extension (payments, i18n, your own) needs a 6.0-compatible release — check before you start, or `bundle update` won't resolve. `spree_stripe`, `spree_easypost` and `spree_meilisearch` now ship from the Spree monorepo in lock-step versions.
+  - every other `spree_*` extension (payments, i18n, your own) needs a 6.0-compatible release — check before you start, or the gem update won't resolve. `spree_stripe`, `spree_easypost` and `spree_meilisearch` now ship from the Spree monorepo in lock-step versions.
 - [ ] **Action Text / Action Cable.** `spree_core` no longer requires them. If *your* code uses `has_rich_text`, Action Text helpers, or Action Cable, add `require 'action_text/engine'` / `require 'action_cable/engine'` to `config/application.rb`.
 - [ ] **Widen the rich-text allowlist first, if needed.** Descriptions/notes are re-sanitized to what the dashboard editor emits (paragraphs, headings, inline formatting, code, blockquote, lists, links, images). Tables, `div`/`span`, inline `style` and arbitrary classes are stripped. If you need them, set `Spree::RichTextSanitizer.allowed_tags += %w[…]` / `allowed_attributes += %w[…]` in an initializer **before** `migrate_rich_text_to_columns` runs and before anything is saved under 6.0.
 - [ ] **Recreate staff roles as data.** Permission sets are removed with no bridge. A pre-existing role row comes up with **no permissions** — staff holding it are locked out (fail closed). Seed them before deploying:
@@ -43,24 +43,27 @@ Spree 6.1 is out, and its guide asks you to be on 6.0 first. Land on 6.0 (keep t
     config.active_record.encryption[key] = value if value
   end
   ```
-  Keys only in credentials, without this, leave webhook secrets and gateway customer IDs plaintext (their `encrypts` checks `config.active_record.encryption`). Generate a separate set per environment (`spree encryption init` for dev `.env`, `spree encryption init --print` / `bin/rails db:encryption:init` for production), set them on the host **before** deploying, back them up, never change them. Existing plaintext webhook secrets and gateway customer IDs become unreadable once encryption is on: deploy first with `config.active_record.encryption.support_unencrypted_data = true` and `extend_queries = true`, run `[Spree::WebhookEndpoint, Spree::GatewayCustomer, Spree::UserIdentity].each { |m| m.find_each(&:encrypt) }`, then remove both settings. See `spree-security`.
+  Keys only in credentials, without this, leave webhook secrets and gateway customer IDs plaintext (their `encrypts` checks `config.active_record.encryption`). Generate a separate set per environment (`spree encryption init` for dev `.env`, `spree encryption init --print` for production), set them on the host **before** deploying, back them up, never change them. Existing plaintext webhook secrets and gateway customer IDs become unreadable once encryption is on: deploy first with `config.active_record.encryption.support_unencrypted_data = true` and `extend_queries = true`, run `[Spree::WebhookEndpoint, Spree::GatewayCustomer, Spree::UserIdentity].each { |m| m.find_each(&:encrypt) }`, then remove both settings. See `spree-security`.
 - [ ] **Secret API keys minted with `settings`** lose `/admin_users`, `/invitations`, `/roles` — they now need `read_staff` / `write_staff`. Re-mint integration keys that manage staff.
 
 ## 2. Run the upgrade
 
 ```bash
-# create-spree-app (Rails app in server/, older projects backend/)
+# create-spree-app (Spree app in server/, older projects backend/)
 spree upgrade                     # with no terminal: spree upgrade --yes
 spree upgrade --plan              # after the gem bump: list every step
 
-# classic Rails app / no CLI
-bundle update
-bundle exec rake spree:install:migrations && bin/rails db:migrate
-DRY_RUN=1 bundle exec rake spree:upgrade
-CONFIRM_NO_PEPPER=true bundle exec rake spree:upgrade
+# when the customer step stops to ask about a Devise pepper, and none was ever used
+spree task upgrade CONFIRM_NO_PEPPER=true
+
+# app without Docker: export SPREE_CLI_RUNNER=direct, then in the app's directory
+spree exec bundle update
+spree task install:migrations && spree migrate
+spree upgrade --plan
+spree upgrade                     # or the CONFIRM_NO_PEPPER form above
 ```
 
-Production: deploy runs `db:migrate`, then run `bundle exec rake spree:upgrade` once from the command line, not from a deploy script (pass `CONFIRM_NO_PEPPER=true` there too if applicable). Take a maintenance window — in-flight checkouts are converted into carts by the backfills.
+Production: deploy runs `db:migrate`, then run `spree upgrade` once from the command line, not from a deploy script (`spree task upgrade CONFIRM_NO_PEPPER=true` if applicable). The Spree 6.0 image does not carry the CLI: add it to your image first (see `spree-deployment`), or start the steps from the dashboard under Settings → Maintenance tasks. Take a maintenance window — in-flight checkouts are converted into carts by the backfills.
 
 ## 3. What the 5.6 → 6.0 manifest runs (in order)
 
@@ -124,7 +127,7 @@ Reasons include `totals_do_not_reconcile` and return-authorization freezes (hand
 
 ## 4. Fix your code — grep recipes
 
-Run these over `server/app server/config server/lib server/spec` (classic apps: `app config lib spec`), plus `apps/storefront`, `apps/dashboard` and any integration code. The full pattern → replacement table is in **[references/grep-recipes.md](references/grep-recipes.md)**. The hits that break boot or checkout first:
+Run these over `server/app server/config server/lib server/spec` (apps without `server/`: `app config lib spec`), plus `apps/storefront`, `apps/dashboard` and any integration code. The full pattern → replacement table is in **[references/grep-recipes.md](references/grep-recipes.md)**. The hits that break boot or checkout first:
 
 ```bash
 cd server   # or the app root
