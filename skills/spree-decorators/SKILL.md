@@ -5,7 +5,7 @@ description: Use when the user needs to change what an existing Spree 6 method d
 
 # Spree Decorators
 
-> Commands use the Spree CLI (`spree …`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`). Generators there run as `spree exec bin/rails g …`.
+> Commands use the Spree CLI (`spree …`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`).
 
 Decorators change existing Spree classes from your app with Ruby's `Module#prepend`, using a Spree filename convention and two generators. They couple you to Spree internals and can break on any upgrade. Only two jobs are left for them: **changing what an existing model method does** (with `super`), and **overriding a named hook of an API controller** (`scope`, `serializer_class`, …). To *add* an association, validation, scope or method to a core model, use a model extension — `spree-model-extensions`.
 

@@ -81,7 +81,7 @@ Projects scaffolded with `create-spree-app` put the Spree app in `server/` (olde
 
 **Run every command through `spree`.** Never run or recommend `bin/rails`, `rake` or `bundle` on their own: use `spree task <name>` for Spree tasks and `spree exec <command>` for anything else. Options go after the task name (`spree task install:recurring_jobs DRY_RUN=1`).
 
-**Apps without Docker** (the Spree app is the repo root) use the same CLI: `npm install -g @spree/cli`, `export SPREE_CLI_RUNNER=direct`, and run it from the app's directory. `spree migrate`, `task`, `upgrade`, `console`, `seed` and `exec` work there; generators run as `spree exec bin/rails g spree:api_resource …`. See `skills/spree-project/SKILL.md`.
+**Apps without Docker** (the Spree app is the repo root) use the same CLI: `npm install -g @spree/cli`, `export SPREE_CLI_RUNNER=direct`, and run it from the app's directory. `spree migrate`, `generate`, `task`, `upgrade`, `console`, `seed` and `exec` work there. See `skills/spree-project/SKILL.md`.
 
 Native commands stay only inside an extension's own directory, and in Dockerfiles and service start commands.
 

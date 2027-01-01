@@ -5,7 +5,7 @@ description: Use when the user wants to add a new model, database table, or REST
 
 # Adding a Spree Resource
 
-> Commands use the Spree CLI (`spree …`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`). Generators there run as `spree exec bin/rails g …`.
+> Commands use the Spree CLI (`spree …`). In an app that doesn't run in Docker, the same CLI runs with `SPREE_CLI_RUNNER=direct`, and the Spree app is the repo root instead of `server/` (see `spree-project`).
 
 To add a model exposed through the v3 API, use the `spree:api_resource` generator. One command produces:
 

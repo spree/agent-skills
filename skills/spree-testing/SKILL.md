@@ -36,7 +36,7 @@ end
 
 ```bash
 spree exec bundle install
-spree generate spree_dev_tools:install      # app without Docker: spree exec bin/rails g spree_dev_tools:install
+spree generate spree_dev_tools:install
 ```
 
 The generator runs `rspec:install` if needed and writes `spec/support/{spree,factory_bot,database_cleaner,active_job}.rb`. `spec/support/spree.rb` loads:

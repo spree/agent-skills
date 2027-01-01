@@ -50,24 +50,25 @@ If `spree` isn't on PATH, use `pnpm exec spree …` or `npx @spree/cli …`. Nev
 
 ### Apps without Docker
 
-Install the CLI globally (3.9.0 or newer) and set the runner, then work from the directory with the `Gemfile`:
+Install the CLI globally (3.9.3 or newer) and set the runner, then work from the directory with the `Gemfile`:
 
 ```bash
 npm install -g @spree/cli
 export SPREE_CLI_RUNNER=direct
 ```
 
-`spree migrate`, `spree task`, `spree upgrade`, `spree console`, `spree seed` and `spree exec` then run in that directory. The rest need a Docker project, so use these:
+`spree migrate`, `spree generate`, `spree task`, `spree upgrade`, `spree console`, `spree seed` and `spree exec` then run in that directory. Every other command stops with an error while the variable is set. For those that need a Docker project, use these:
 
 | In a Docker project | Without Docker |
 |---|---|
 | `spree migrate` | `spree task install:migrations && spree migrate` |
-| `spree generate api_resource Brand …` | `spree exec bin/rails g spree:api_resource Brand …` |
 | `spree test spec/models/…` | `spree exec bundle exec rspec spec/models/…` |
 | `spree sample-data` | `spree task load_sample_data` |
 | `spree encryption init --print` | `spree exec bin/rails db:encryption:init` |
-| `spree add --gem <gem>` | Add it to the `Gemfile`, `spree exec bundle install`, then `spree exec bin/rails g <gem>:install` |
+| `spree add --gem <gem>` | Add it to the `Gemfile`, `spree exec bundle install`, then `spree generate <gem>:install` |
 | `spree upgrade` | See "Apps without Docker" in `spree-upgrade` |
+
+Run the commands that need no containers (`spree api`, `spree docs`, `spree plugin new`, `spree sdk generate`) without the variable: `env -u SPREE_CLI_RUNNER spree docs price list`.
 
 Paths written `server/app/...` in these skills mean `app/...` in such an app.
 
