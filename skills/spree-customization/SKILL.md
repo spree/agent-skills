@@ -106,7 +106,7 @@ The requirement appears in the Cart API `requirements` array, so the storefront 
 
 ```bash
 spree generate api_resource Brand name:string
-spree generate migration AddBrandToSpreeProducts brand:belongs_to   # then change the line to: add_reference :spree_products, :brand, foreign_key: false
+spree generate migration AddBrandToSpreeProducts brand:belongs_to   # then change the line to: add_reference :spree_products, :brand, foreign_key: { to_table: :spree_brands, on_delete: :nullify }
 spree migrate
 ```
 
@@ -169,12 +169,12 @@ Keys end in `_workflow` for workflows (`carts_complete_workflow`, `order_cancel_
 - **Enums or a state machine for a new status field** → `include Spree::HasStatus; has_status :a, :b, default: :a`, transitions in a workflow.
 - **Admin changes via Rails views/partials** → the admin is the React dashboard; use a dashboard plugin.
 - **A private extension gem for one app** → put code in `server/app/`; gems are for sharing across apps.
-- **Forking Spree** → walk this table first; the seam almost certainly exists.
+- **Forking Spree** → walk this table first; the extension point almost certainly exists.
 
 ## Where to read further
 
-- `node_modules/@spree/docs/dist/developer/customization/quickstart.md` — the canonical recommended order
+- `node_modules/@spree/docs/dist/developer/customization/overview.md` (`quickstart.md` before 6.2) — the canonical recommended order
 - `…/customization/{configuration,workflows,models,dependencies,decorators,validations,metadata,model-preferences,permissions,checkout,api}.md`
 - `…/providers/overview.md` and `…/how-to/custom-*.md` for each provider contract
 - `…/dashboard/customization/quickstart.md` for admin UI
-- Online: https://spreecommerce.org/docs/developer/customization/quickstart
+- Online: https://spreecommerce.org/docs/developer/customization/overview

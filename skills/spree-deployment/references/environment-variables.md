@@ -13,7 +13,8 @@ Read by the project template (`server/config/*`) and Spree gems. Verify against 
 | `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | — | Set all three together (`spree encryption init --print`; without Docker, `spree exec bin/rails db:encryption:init`). Unset → plaintext + boot warning. Never change once data is encrypted |
 | `RAILS_ENV` | `production` | |
 | `RAILS_LOG_LEVEL` | `info` | Logs go to STDOUT (lograge single-line request logs) |
-| `RAILS_HOST` | — | Public host, no protocol, optional port. Used for `default_url_options`, email links, webhook payloads, attachment URLs. Render fallback: `RENDER_EXTERNAL_HOSTNAME` |
+| `SPREE_HOST` | — | Public host, no protocol, optional port. Formerly `RAILS_HOST`, which still works; `SPREE_HOST` wins. AI assistants sign in at this address. Used for `default_url_options`, email links, webhook payloads, attachment URLs. Render fallback: `RENDER_EXTERNAL_HOSTNAME` |
+| `SPREE_OAUTH_ADDITIONAL_ORIGINS` | — | From 6.2. Further origins AI assistants may sign in at, comma-separated, with protocol |
 | `CDN_HOST` | — | Sets `config.asset_host` and `Spree.cdn_host`. Host only |
 | `RAILS_FORCE_SSL` | `true` | Redirect to HTTPS, secure cookies |
 | `RAILS_ASSUME_SSL` | `true` | Trust TLS-terminating proxy. Generated URLs use `http` only when both SSL vars are `false` |
@@ -32,7 +33,8 @@ Read by the project template (`server/config/*`) and Spree gems. Verify against 
 |---|---|---|
 | `SOLID_QUEUE_IN_PUMA` | `true` | `false` on web when a `bin/jobs` worker runs |
 | `JOB_THREADS` | `3` | Solid Queue worker threads (also feeds DB pool size) |
-| `JOB_CONCURRENCY` | `1` | Solid Queue worker processes |
+| `JOB_IMAGE_THREADS` | `1` | Image resizing and analysis, in a pool of its own (also feeds DB pool size). On a dedicated worker, its CPU count with `VIPS_CONCURRENCY=1` |
+| `JOB_CONCURRENCY` | `1` | Solid Queue worker processes, for both pools |
 | `SPREE_IMPORT_JOB_CONCURRENCY` | 75% of `JOB_THREADS` (min 1) | Concurrent import group jobs per import; `0` disables. Read by the enqueuing process (set on web when split). Solid Queue only |
 | `MISSION_CONTROL_USER` / `MISSION_CONTROL_PASSWORD` | dev: `spree` / `spree123` | Required in production for `/jobs` |
 | `REDIS_URL` | — | Only when you swap to Sidekiq or Redis cache |
@@ -43,7 +45,7 @@ Read by the project template (`server/config/*`) and Spree gems. Verify against 
 | Variable | Default | Notes |
 |---|---|---|
 | `SMTP_HOST` | — | Enables SMTP; unset in production = no delivery. Dev compose sets `SMTP_HOST=mailpit`, `SMTP_PORT=1025` (Mailpit's SMTP port); read captured mail in its web UI at `http://localhost:8025` |
-| `SMTP_PORT` | `587` | |
+| `SMTP_PORT` | `587` | STARTTLS; `465` and `2465` use TLS from the start |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | — | SMTP auth only requested when username is set |
 | `SMTP_FROM_ADDRESS` | — | Default sender |
 
@@ -57,6 +59,8 @@ Read by the project template (`server/config/*`) and Spree gems. Verify against 
 | `CLOUDFLARE_ENDPOINT` | — | R2, needs the two keys below too |
 | `CLOUDFLARE_ACCESS_KEY_ID` / `CLOUDFLARE_SECRET_ACCESS_KEY` | — | |
 | `CLOUDFLARE_BUCKET` | `spree-production` | |
+| `OVH_*`, `DO_SPACES_*` | — | OVHcloud and DigitalOcean Spaces: `…_ACCESS_KEY_ID`, `…_SECRET_ACCESS_KEY`, `…_REGION`, `…_BUCKET`, `…_ENDPOINT` |
+| `S3_*` | — | Any S3-compatible service: `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE` |
 
 ## Dashboard (spree_dashboard gem)
 
@@ -71,7 +75,7 @@ Read by the project template (`server/config/*`) and Spree gems. Verify against 
 
 | Variable | Default | Notes |
 |---|---|---|
-| `MEILISEARCH_URL` | `http://localhost:7700` | `spree_meilisearch` gem |
+| `MEILISEARCH_URL` | `http://localhost:7700` | `spree_meilisearch` gem. Setting it turns the provider on in projects from `create-spree-app` |
 | `MEILISEARCH_API_KEY` | — | Needed when Meilisearch runs with a master key |
 
 ## Observability

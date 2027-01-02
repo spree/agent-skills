@@ -19,22 +19,25 @@ Source of truth: `spree/core/lib/spree/core/permissions/default_catalog.rb`. At 
 | catalog | `publishing` | `read_publishing`, `write_publishing` | ProductPublication (channel publishing) |
 | catalog | `media` | `read_media`, `write_media` | Media library (cross-resource) |
 | catalog | `categories` | `read_categories`, `write_categories` | Category, ProductCategory |
-| catalog | `collections` | `read_collections`, `write_collections` | Collection, ProductCollection, CollectionRule |
+| catalog | `collections` | `read_collections`, `write_collections` | Collection, ProductCollection, CollectionRule, and from 6.1 CollectionPublication and CollectionExclusion |
 | catalog | `stock` | `read_stock`, `write_stock` | StockLevel, StockLocation, StockMovement, StockTransfer(+Item), StockReservation, StockReceipt(+Item) |
 | catalog | `purchasing` | `read_purchasing`, `write_purchasing` | Supplier, PurchaseOrder(+Item), StockReceipt(+Item) |
-| customers | `customers` | `read_customers`, `write_customers` | Customer, Address, CreditCard, CustomerGroup, Company, CompanyMembership/Invitation, TaxIdentifier, TaxExemptionCertificate, DataRequest, ConsentRecord, customer custom fields |
+| customers | `customers` | `read_customers`, `write_customers` | Customer, Address, CreditCard, CustomerGroup, Company, CompanyMembership/Invitation (from 6.2 CompanyRole), TaxIdentifier, TaxExemptionCertificate, DataRequest, ConsentRecord, customer custom fields |
 | sellers | `sellers` | `read_sellers`, `write_sellers` | Seller, SellerRequirement(+Submission) |
 | sellers | `commissions` | `read_commissions`, `write_commissions` | CommissionRate, CommissionRule, CommissionLine |
 | sellers | `payouts` | `read_payouts`, `write_payouts` | SellerTransfer, SellerPayout |
 | loyalty | `gift_cards` | `read_gift_cards`, `write_gift_cards` | GiftCard, GiftCardBatch |
 | loyalty | `store_credits` | `read_store_credits`, `write_store_credits` | StoreCredit, StoreCreditEvent |
 | marketing | `promotions` | `read_promotions`, `write_promotions` | Promotion, PromotionRule/Action/Category, CouponCode, promotion custom fields |
-| settings | `settings` | `read_settings`, `write_settings` | Store, PaymentMethod, Gateway, DeliveryZone(+Member), StockLocation, DeliveryProfile, Market, TaxCategory, TaxRate, AllowedOrigin, Refund/Return/Claim/OrderCancellation reasons, Channel, OrderRoutingRule, CustomFieldDefinition, Policy |
+| settings | `settings` | `read_settings`, `write_settings` | Store, PaymentMethod, Gateway, DeliveryZone(+Member), StockLocation, DeliveryProfile, Market, TaxCategory, TaxRate, Refund/Return/Claim/OrderCancellation/TaxExemption reasons, Channel, OrderRoutingRule, CustomFieldDefinition, Policy, and from 6.1 PaymentMethodRule, BusinessEntity and CustomFieldChoice |
+| settings | `email_templates` | `read_email_templates`, `write_email_templates` | EmailTemplate, EmailTemplateDraft, EmailTemplateRevision |
 | settings | `delivery_methods` | `read_delivery_methods`, `write_delivery_methods` | DeliveryMethod, DeliveryMethodRule, DeliveryMethodService |
 | settings | `package_types` | `read_package_types`, `write_package_types` | PackageType |
 | settings | `webhooks` | `read_webhooks`, `write_webhooks` | WebhookEndpoint, WebhookDelivery |
-| settings | `integrations` | `read_integrations`, `write_integrations` | Integration |
-| access | `api_keys` | `read_api_keys`, `write_api_keys` | ApiKey (a key can only mint scopes it holds) |
+| settings | `integrations` | `read_integrations`, `write_integrations` | Integration, and from 6.1 IntegrationLog |
+| access | `maintenance_tasks` | `read_maintenance_tasks`, `write_maintenance_tasks` | MaintenanceTaskRun |
+| access | `api_keys` | `read_api_keys`, `write_api_keys` | ApiKey (a key can only mint scopes it holds), AllowedOrigin |
+| access | `oauth_applications` | `read_oauth_applications`, `write_oauth_applications` | OauthApplication (connected AI agents) |
 | access | `staff` | `read_staff`, `write_staff` | AdminUser, Invitation, Role, RoleUser |
 
 ## Aliases (secret keys only)
@@ -50,6 +53,9 @@ These exist only for marketplace seller roles (`/api/v3/seller`). See `spree-mar
 |---|---|---|
 | `seller_profile` | `read_seller_profile`, `write_seller_profile` | Seller's own profile, branding, addresses |
 | `seller_earnings` | `read_seller_earnings` | Seller's own balance and payouts (read-only) |
+| `seller_team` (from 6.2) | `read_seller_team`, `write_seller_team` | Team members, invitations and acceptance links; part of `seller_profile` before 6.2 |
+
+From 6.2, company member roles (`Spree::CompanyRole`) have keys of their own, for the `company` audience alone: `company_profile`, `company_addresses`, `company_carts`, `company_orders` (read-only), `company_members`. See `spree-b2b`.
 
 Scopes shared with sellers (`audiences: %i[store seller]`): `dashboard`, `orders`, `fulfillments`, `products`, `product_types` (read-only for sellers), `media`, `stock`, `delivery_methods`, `package_types`.
 
@@ -63,5 +69,5 @@ Scopes shared with sellers (`audiences: %i[store seller]`): `dashboard`, `orders
 - **Embedded records need their own key.** `?expand=` segments naming `order(s)`, `payment(s)`/`payment_splits`, `customer(s)`, `gift_card(s)`, `store_credit(s)` are silently dropped unless the caller also holds that resource's read key (`orders.payments` needs both). Gift card `code` is masked (last four characters) without `read_gift_cards`.
 - **Gift cards**: setting `customer_id` also needs `read_customers` (403 `required_permission: read_customers`).
 - **Webhooks**: `read_webhooks` shows a delivery's `payload` only when the caller can also read the record the event is about (`payload` is `null` otherwise). Subscribing an endpoint to `customer.password_reset_requested` (or changing the URL/subscriptions of one that receives it) needs `write_customers` as well as `write_webhooks`.
-- **Invitations**: creating one needs `write_staff` plus the right to grant its role (`role_id` is required). The acceptance link (`GET /invitations/:id/acceptance_link`) is write-gated the same way; seller-team links need `write_sellers` (Admin) or `write_seller_profile` (Seller API).
+- **Invitations**: creating one needs `write_staff` plus the right to grant its role (`role_id` is required). The acceptance link (`GET /invitations/:id/acceptance_link`) is write-gated the same way; seller-team links need `write_sellers` (Admin) or `write_seller_team` (Seller API; `write_seller_profile` before 6.2).
 - **Role changes**: only an `admin`-role holder can grant or remove the `admin` role; others can grant or remove only roles within their own keys; a store keeps at least one admin.

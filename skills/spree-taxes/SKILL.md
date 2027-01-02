@@ -1,6 +1,6 @@
 ---
 name: spree-taxes
-description: Use when the user is configuring or extending tax in Spree 6 — tax categories (`tax_code`), tax rates by `country_code`/`state_code`, VAT-inclusive vs added-on pricing (`included_in_price`, market `tax_inclusive`), per-market tax providers and `Spree.default_tax_provider`, writing a custom tax provider (`estimate`/`commit`/`void`/`refund`), `Spree::TaxLine` rows, the `carts.recalculate_totals.set_tax_line_context` hook, B2B tax identifiers (VAT numbers) and exemption certificates, or connecting Avalara/an external tax engine. Common phrasings include "tax not calculated", "tax is zero", "VAT included in price", "EU VAT", "US sales tax", "tax per state", "integrate Avalara / TaxJar / Stripe Tax", "custom tax calculation", "tax exempt customer", "reverse charge", "VAT number at checkout", "tax on shipping", "tax on fees".
+description: Use when the user is configuring or extending tax in Spree 6 — tax categories (`tax_code`), tax rates by `country_code`/`state_code`, VAT-inclusive vs added-on pricing (market `tax_inclusive`), per-market tax providers and `Spree.default_tax_provider`, writing a custom tax provider (`estimate`/`commit`/`void`/`refund`), `Spree::TaxLine` rows, the `carts.recalculate_totals.set_tax_line_context` hook, B2B tax identifiers (VAT numbers) and exemption certificates, or connecting Avalara/an external tax engine. Common phrasings include "tax not calculated", "tax is zero", "VAT included in price", "EU VAT", "US sales tax", "tax per state", "integrate Avalara / TaxJar / Stripe Tax", "custom tax calculation", "tax exempt customer", "reverse charge", "VAT number at checkout", "tax on shipping", "tax on fees".
 ---
 
 # Spree Taxes
@@ -25,20 +25,19 @@ Whatever computes it, the output is always the same: `Spree::TaxLine` rows on th
 
 | Field | Meaning |
 |---|---|
-| `amount` | Decimal fraction — `0.2` = 20% (`amount_percentage` reads/writes `20`) |
+| `rate` / `rate_percent` | The same rate as a fraction (`0.2`) or a percentage (`20`). Write either one. The column is `amount` |
 | `country_code` / `state_code` | Where it applies. `nil` country = everywhere; `nil` state = whole country |
 | `tax_category` | What it applies to |
-| `included_in_price` | `true` = VAT-style, already inside the price; `false` = added on top |
 | `name` / `show_rate_in_label` | Label snapshotted onto tax lines (`"VAT 20%"`) |
 
 ```ruby
 store = Spree::Current.store
 standard = Spree::TaxCategory.default(store)
-Spree::TaxRate.create!(name: 'VAT', amount: 0.20, country_code: 'DE', tax_category: standard, included_in_price: true)
-Spree::TaxRate.create!(name: 'CA sales tax', amount: 0.0725, country_code: 'US', state_code: 'CA', tax_category: standard)
+Spree::TaxRate.create!(name: 'VAT', rate: 0.20, country_code: 'DE', tax_category: standard)
+Spree::TaxRate.create!(name: 'CA sales tax', rate: 0.0725, country_code: 'US', state_code: 'CA', tax_category: standard)
 ```
 
-Admin API: `/api/v3/admin/tax_categories`, `/api/v3/admin/tax_rates` (`adminClient.taxRates.create({ …, country_code: 'GB', tax_category_id: 'taxcat_…' })`).
+Admin API: `/api/v3/admin/tax_categories`, `/api/v3/admin/tax_rates` (`adminClient.taxRates.create({ name: 'UK VAT', rate_percent: '20', country_code: 'GB', tax_category_id: 'taxcat_…' })`).
 
 Matching: `TaxRate.for_store(store).for_jurisdiction(country, state)` — every rate for the item's category whose country/state match (or are nil) applies, so a country-wide `US` rate and a `US`/`CA` rate both tax a California address. The Internal provider declares `unsupported_capabilities`: `us_local_tax`, `reverse_charge`, `oss_thresholds`, `proportional_delivery_tax` — beyond simple country/state rates, use an external engine.
 
@@ -48,9 +47,9 @@ Matching: `TaxRate.for_store(store).for_jurisdiction(country, state)` — every 
 
 ## Included vs added-on
 
-- **`included_in_price` (per rate)** drives the math: included tax is backed out of the gross (`pre_tax_amount` is stored on the item) and lands in `included_tax_total`; additional tax lands in `additional_tax_total` and increases `total`.
-- **`Spree::Market#tax_inclusive`** is the market's declaration that its prices are quoted tax-inclusive — exposed on the Store API market so storefronts label prices ("incl. VAT"). Keep it consistent with the rates you configure for that market's countries.
-- Cross-border VAT restatement: when a VAT-inclusive price is shown to a customer in another country, `Spree::VatPriceCalculation` removes home VAT and adds the destination's — **only with the Internal provider** (external engines keep no rate rows; use a geo-scoped price list instead, see `spree-pricing`).
+- **`Spree::Market#tax_inclusive`** decides it for every rate; a tax rate has no such setting of its own. In an inclusive market the tax is backed out of the gross (`pre_tax_amount` is stored on the item) and lands in `included_tax_total`; otherwise tax lands in `additional_tax_total` and increases `total`.
+- The Store API exposes `tax_inclusive` on the market, so storefronts can label prices ("incl. VAT").
+- An inclusive price is the same in every country of its market; only the tax inside it follows the destination's rate. To charge another country a different price, give it its own market and price list (see `spree-pricing`).
 - In summaries, never add `included_tax_total` to anything — it's already inside the prices. `tax_total` = included + additional is the safe single line.
 
 ## Tax providers
@@ -59,7 +58,7 @@ Matching: `TaxRate.for_store(store).for_jurisdiction(country, state)` — every 
 cart.tax_provider   # => market&.tax_provider_instance || Spree.default_tax_provider.new
 ```
 
-- `Spree::Market#tax_provider` is a class-name string, validated against `Spree.tax_providers` (Admin API: `PATCH /api/v3/admin/markets/:id { tax_provider: 'MyTax::Provider' }`; `GET /api/v3/admin/tax_providers` lists installed ones with availability and unsupported capabilities).
+- `Spree::Market#tax_provider` stores a class name and must be registered in `Spree.tax_providers`. The Admin API reads and writes the provider's short name (`PATCH /api/v3/admin/markets/:id { tax_provider: 'internal' }`; `GET /api/v3/admin/tax_providers` lists installed ones with availability and unsupported capabilities).
 - `Spree.default_tax_provider` returns a **class** (accepts a class or string): `Spree.default_tax_provider = 'MyTax::Provider'`.
 - Providers are stateless, instantiated fresh per call, no constructor args. Credentials live in a `Spree::Integration` the provider reads at runtime; override `self.available_for_store?(store)` to require it.
 
@@ -67,9 +66,12 @@ cart.tax_provider   # => market&.tax_provider_instance || Spree.default_tax_prov
 
 | Method | When | Must |
 |---|---|---|
-| `estimate(owner, items = nil, tax_date:, tax_identifier:, exemptions:, context:)` | Every unfrozen recalculation (cart, draft order); never on placed orders | **Replace-all per item**: delete the items' existing tax lines, write fresh ones — one row per treatment, zero-amount included. `items: nil` = `owner.taxable_items` (line items, fulfillments, non-duty fees). Raise if it can't compute. |
+| `estimate(owner, items = nil, tax_date:, tax_identifier:, exemptions:, tax_inclusive:, context:)` | Every unfrozen recalculation (cart, draft order); never on placed orders | **Replace-all per item**: delete the items' existing tax lines, write fresh ones — one row per treatment, zero-amount included. `items: nil` = `owner.taxable_items` (line items, fulfillments, non-duty fees). Raise if it can't compute. |
 | `commit(order)` | After placement, outside any transaction (`Carts::Complete` finalize) | Be **idempotent** — completion replays; key the filing on the order |
 | `void(order)` | Order cancellation | Reverse the committed document |
+| `estimate_refund(order, items, amounts:, tax_date:)` | A return, claim or exchange credits items | **Required.** Write the credit rows. `Spree::TaxProvider::RecordedShare` gives back the recorded share of what the sale charged |
+| `estimate_replacement(order, items, tax_date:, tax_identifier:, exemptions:, tax_inclusive:)` | An exchange sends a new item | **Required.** Tax it as a new sale, with charge rows on the exchange lines |
+| `commit_replacement(order, items)` | The exchange is fulfilled | File the replacement; idempotent |
 | `refund(order, return_items, amount:, tax_date:)` | Return refund | Credit no more tax than `amount` actually refunded |
 | `service_tax_rate(address:, store:)` | Marketplace commission invoicing | Return a fraction or `nil` (no opinion) |
 | `self.unsupported_capabilities` | Admin market pairing | Declare what you can't do (symbols) |
@@ -84,7 +86,8 @@ module MyTax
     def self.display_name = 'MyTax'
     def self.unsupported_capabilities = %i[reverse_charge]
 
-    def estimate(owner, items = nil, tax_date: nil, tax_identifier: nil, exemptions: [], context: {})
+    def estimate(owner, items = nil, tax_date: nil, tax_identifier: nil, exemptions: [], tax_inclusive: nil, context: {})
+      tax_inclusive = owner.tax_inclusive? if tax_inclusive.nil?
       items ||= owner.taxable_items
       return if items.empty?
 
@@ -100,13 +103,18 @@ module MyTax
         Spree::TaxLine.create!(
           owner_key => owner, line.item_fk => line.item_id,
           amount: line.tax, rate: line.rate, label: line.label,
-          included: false, provider_id: 'mytax',
+          included: tax_inclusive, provider_id: 'mytax',
           taxability_reason: line.reason,                     # e.g. 'standard_rated', 'reverse_charge'
           country_code: line.country, state_code: line.state,
           data: { jurisdictions: line.breakdown }             # provider payload, free-form
         )
       end
     end
+
+    def estimate_refund(order, items, amounts: nil, tax_date: nil)
+      Spree::TaxProvider::RecordedShare.new(order: order, items: items, amounts: amounts).call
+    end
+    # also implement estimate_replacement: the base class raises NotImplementedError
 
     def commit(order)
       MyTax::Client.commit(document_code: order.number)       # idempotent by order number
@@ -185,7 +193,7 @@ New in 6.1:
 - **Tax is zero** → no `TaxRate` matches: wrong store, category mismatch (item uses a category with no rate; items without one use the store's `is_default` category), or no tax address yet on an added-on market. Check `Spree::TaxRate.for_store(cart.store).for_jurisdiction(cart.tax_country&.iso, cart.tax_address&.state_code)`.
 - Tax not updating after an admin edit of a placed order — correct: placed orders never re-estimate.
 - Creating/editing `TaxLine`s by hand — overwritten on the next estimate. Change rates, categories, or the provider.
-- Market `tax_provider` must be a registered class name; a gem's provider must be appended to `Spree.tax_providers` or market validation fails.
+- Market `tax_provider` must name a registered provider; a gem's provider must be appended to `Spree.tax_providers` or market validation fails.
 - `commit` not idempotent → duplicate documents when completion replays.
 - Set `Spree::Current.store` in jobs/console — rates and default categories are per store.
 

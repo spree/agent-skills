@@ -182,7 +182,7 @@ defineDashboardPlugin({
 
 `from` receives the fetched record, or `null` on the create form — return the blank value. `name` must equal both the serializer attribute and the permitted param. Backend validations are authoritative: a 422 lands inline on the field automatically.
 
-Host forms exist on `product`, `category`, `collection` and `store` (keys match the `formFields` form key). Order/customer pages have none — use `useOptionalHostForm()` and save through your own `useResourceMutation`.
+Host forms exist on `product`, `category`, `collection`, `store`, `catalog`, `price_list`, `promotion`, `media` and the create and edit sheets (keys match the `formFields` form key). Order/customer pages have none — use `useOptionalHostForm()` and save through your own `useResourceMutation`.
 
 | Situation | Path |
 |---|---|

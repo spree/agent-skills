@@ -20,19 +20,21 @@ client.onUnauthorized(async () => { const { token } = await client.auth.refresh(
 | `me` | `GET me` (`me.get()`), `PATCH me` (`me.update({ first_name, last_name, selected_locale, avatar })`) | No seller header, no seller role needed. Returns `{ user, sellers, … }` where `user` is an `Account` (team-member fields + `selected_locale`). `avatar` takes a direct-upload signed id, or `null` to remove. This is the *person*; the seller business is `profile` |
 | `profile` | `GET/PATCH profile` (`profile.get()` / `profile.update()`) | The seller business's public profile |
 | `taxIdentifiers` | `tax_identifiers` (index/create/update/destroy, `POST :id/validate`) | |
-| `team`, `invitations` | `team` (index/create/destroy), `invitations` (index/destroy, `PATCH :id/resend`, `GET :id/acceptance_link`) | The seller hires its own staff. Listings carry no acceptance link; `invitations.acceptanceLink(id)` needs `write_seller_profile`. Resend rotates the token |
+| `team`, `invitations` | `team` (index/create/destroy), `invitations` (index/destroy, `PATCH :id/resend`, `GET :id/acceptance_link`) | The seller hires its own staff. Listings carry no acceptance link; `invitations.acceptanceLink(id)` needs `write_seller_team` (`write_seller_profile` before 6.2). Resend rotates the token |
 | `onboarding` | `GET onboarding`, `POST onboarding/submit_for_review`, `POST onboarding/payout_account` | `payoutAccount({ refresh_url, return_url })` returns `{ url }`, where `url` is null if the provider hosts nothing. Mint the link on click because links expire |
 | `requirementSubmissions` | `POST requirements/:id/submissions`, `GET requirement_submissions/:id/download` | Create only. To change a submission, submit again |
 | `products` | CRUD, plus `PATCH :id/submit`, `:id/draft`, `:id/archive`, `POST bulk_submit`, `bulk_status_update`, bulk destroy | Can't set `active`. Only the operator approves |
 | `orders` | index/show, `PATCH :id/cancel`, `:id/address`, `notes` (show/update) | Only this seller's orders. `:id/address` writes a fresh address snapshot onto the order only — never the buyer's address book or defaults. Filters can't reach the buyer's `email` (no associations, see `spree-api-v3`) |
 | `orders.fulfillments` | index/show/update, `PATCH :id/fulfill`, `:id/cancel`, `:id/split` | There's **no deliver action**, because delivery confirmation belongs to the operator or the carrier feed |
-| `orders.deliveries`, `orders.labels` | nested under fulfillments | labels: `GET :id/download` |
+| `orders.fulfillments.deliveries`, `orders.fulfillments.labels` | nested under fulfillments | labels: `GET :id/download` |
+| `orders.documents`, `orders.invoices`, `orders.invoiceRequests` (6.1) | files on the order, the seller's invoices, buyers' invoice requests | |
 | `orders.returns` / `exchanges` / `claims` | index/show/create plus approve/receive/refund/fulfill/resolve/deny/cancel | |
+| `dashboard`, `returns`, `exchanges`, `claims` (6.2), `invoices` (6.1) | read-only | Across all of the seller's orders |
 | `balances`, `transfers`, `payouts` | read-only | `transfers.list({ payout_id_eq })` shows what a payout settled |
 | `deliveryMethods` | CRUD, `calculators`, `ruleTypes` | The seller's own internal rates and manual fulfillment. Carrier accounts stay with the operator |
 | `packageTypes`, `stockLocations`, `policies` | CRUD (stock locations have no destroy; deactivate them instead) | |
-| `imports`, `exports`, `directUploads` | Bulk CSV listing and sales CSV | |
-| `productTypes`, `deliveryProfiles`, `deliveryZones`, `returnReasons`, `claimReasons`, `orderCancellationReasons`, `trackingCarriers`, `countries` | read-only | Marketplace vocabulary the seller picks from |
+| `imports`, `exports`, `files` | Bulk CSV listing and sales CSV; `POST files` starts an upload | |
+| `productTypes`, `optionTypes`, `markets` (6.1), `deliveryProfiles`, `deliveryZones`, `returnReasons`, `claimReasons`, `orderCancellationReasons`, `trackingCarriers`, `countries` | read-only | Marketplace vocabulary the seller picks from |
 
 ### Status codes that matter
 
@@ -58,7 +60,7 @@ If you build seller-side custom endpoints, keep the same shape: root every query
 | Commission lines | index/show (read-only) | `commissionLines.list({ seller_id_eq })` |
 | Transfers / payouts | `seller_transfers` index/show, `seller_payouts` index/show plus `PATCH :id/complete` (`reference`) | `sellerTransfers`, `sellerPayouts.complete` |
 | Order groups | index/show (read-only) | `orderGroups.list/get` |
-| Payout providers | `GET payout_providers`, returns `{ id, name, available, requires_payout_account, default }` | `payoutProviders.list` |
+| Payout providers | `GET payout_providers`, returns `{ id, name, available, requires_payout_account, sends_payouts, default }` (`sends_payouts` from 6.1) | `payoutProviders.list` |
 | Product review | `PATCH products/:id/approve`, `products/:id/reject` (`reason`) | `products.approve/reject` |
 | Order completion | `PATCH orders/:id/complete` returns an Order **or an OrderGroup** | `isOrderGroup(result)` |
 

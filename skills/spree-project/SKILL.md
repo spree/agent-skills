@@ -20,6 +20,8 @@ Spree 6 is a headless commerce platform. The backend runs in Docker, from the pr
 
 > **Spree 6 differs greatly from Spree 4 and 5.** Those were full-stack Rails applications; the Rails admin (`spree_admin`), the Rails storefront, API v2 and state machines are gone, and most older code and tutorials do not work. For what changed, read https://spreecommerce.org/docs/developer/upgrades/spree-6-vs-older-versions.md. To upgrade a 5.x project, use the `spree-upgrade-5-to-6` skill.
 
+> **Use the newest patch release.** The skills assume the newest patch release of your minor version, such as the last 6.0.x. If something they describe is missing, update Spree first (see `spree-upgrade`).
+
 ## Commands: always the Spree CLI
 
 Run every command through `spree`. Never run or recommend `bin/rails`, `rake` or `bundle` on their own: in a Docker project they run outside the container, against the wrong Ruby and database.
@@ -43,7 +45,7 @@ If `spree` isn't on PATH, use `pnpm exec spree …` or `npx @spree/cli …`. Nev
 | Run specs | `spree test spec/models/…` (RAILS_ENV=test) |
 | A Spree task | `spree task <name>` (the CLI adds `spree:`, so leave it off). Options go after the name: `spree task install:recurring_jobs DRY_RUN=1` |
 | Any other task | `spree exec bin/rails <task>` |
-| Sample data | `spree sample-data` (default store; another store: `spree task load_sample_data STORE_CODE=eu`) |
+| Sample data | `spree sample-data` |
 | Version upgrade | `npx @spree/cli@latest upgrade` (see `spree-upgrade`) |
 | Search the installed docs | `spree docs price list` |
 | Anything else | `spree exec <cmd>`, such as `spree exec bundle install` |
@@ -95,7 +97,7 @@ my-store/
 ```
 
 - **`server/` is the only part that is Spree's.** The apps are ordinary Vite/Next.js projects you own.
-- By default the stack runs the **prebuilt image**. To change Ruby code, run `spree eject` once — the app then runs from the source in `server/`, mounted into the Spree base image (`ghcr.io/spree/spree-base:6-build`; projects created before Spree 6.1 build their own dev image until `spree upgrade` moves them). Eject keeps your data: it copies the current database into a new development database (`spree eject --fresh` starts empty). `spree generate` and `spree add <extension>` offer to eject a prebuilt project first; pass `--yes` to agree up front (`spree generate --yes model SizeGuide`, `spree add klaviyo --yes`). With no terminal, `spree generate` stops and prints that command. If eject fails on a fresh stack with `service "web" is not running`, the dev server exited because its database didn't exist yet. `@spree/cli` 3.1.0 has this bug. Releases after it build the dev image, start and wait for Postgres, and prepare the database in a one-off container before starting the stack (also on `spree init` of an ejected project), and they switch older dev compose files to a `pg_isready -h 127.0.0.1` health check. Bump `@spree/cli` in `package.json` and re-run.
+- By default the stack runs the **prebuilt image**. To change Ruby code, run `spree eject` once — the app then runs from the source in `server/`, mounted into the Spree base image (`ghcr.io/spree/spree-base:6-build`; projects created before Spree 6.1 build their own dev image until `spree upgrade` moves them). Eject keeps your data: it copies the current database into a new development database (`spree eject --fresh` starts empty). `spree generate` and `spree add <extension>` offer to eject a prebuilt project first; pass `--yes` to agree up front (`spree generate --yes model SizeGuide`, `spree add klaviyo --yes`). With no terminal, `spree generate` stops and prints that command.
 - Stack: Rails 8.1, Ruby ≥ 3.2; PostgreSQL, MySQL or SQLite. Background jobs run in-process via **Solid Queue** (Mission Control at `/jobs`), Solid Cache; Sidekiq/Redis is optional. The dashboard is served at `/dashboard` by the `spree_dashboard` gem in production (one image, same origin).
 - APIs: Store `/api/v3/store` (publishable key `pk_…`), Admin `/api/v3/admin` (secret key `sk_…` or staff JWT), Seller `/api/v3/seller` (seller JWT + `X-Spree-Seller-Id`). See `spree-api-v3`.
 
@@ -108,14 +110,14 @@ my-store/
 - **`Spree::Current`** carries per-request `store`, `channel`, `market`, `currency`, `locale`. `Spree::Current.store` falls back to `Spree::Store.default`, which **can be nil** (no store flagged default) — set `Spree::Current.store = store` explicitly in jobs, tasks and specs. Assigning it also arms the dev/test `StoreScopeGuard` for the rest of that job/script, so unscoped queries there get flagged too (wrap deliberately global lookups in `Spree::StoreScopeGuard.skip { … }`). An installation-wide job (a nightly sweep over every store's records) must run each record in **its own** store, or its emails, events and store settings come from the default store. Use `Spree::Current.with_store(store) { … }`, which starts from a clean context and restores the previous one afterwards. Jobs subclassing `Spree::BaseJob` can call the private `each_store_of(relation) { |store_records| … }`, which core's own sweeps (stale drafts, expired carts, time-based collections, payouts) use.
 - **No state machines, no enums for lifecycles.** Statuses are string `status` columns declared with `has_status` (`Spree::HasStatus`); transitions are **workflows** (`app/workflows`). Extend with `Model.add_status('on_hold', after: 'approved')` — plus your own workflow to move records into it. See `spree-workflows`.
 - **`belongs_to` is required by default** — pass `optional: true` when the FK may be nil, or saves fail with "… must exist". Always pass `class_name:` and an explicit `dependent:` on `has_many`.
-- **No DB foreign keys on business tables**; add an index instead. Uniqueness validations are store-scoped in core.
+- **Foreign keys:** from 6.2 generated references carry one with `on_delete: :cascade`, except references to customers, staff and polymorphic records. Before 6.2 generators write `foreign_key: false`. Uniqueness validations are store-scoped in core.
 - **IDs are strings at the API surface** — Stripe-style prefixed IDs (`prod_…`, `cart_…`, `or_…`, `py_…`). Look up with `Model.find_by_prefix_id!(id)`; never `.to_i` an ID and never expose integer IDs. Full table: `spree-data-model`.
 - **Cart ≠ Order.** `Spree::Cart` is mutable checkout state; completing it creates an immutable `Spree::Order` (`status` draft/placed/canceled). Code that runs on both reads `line_item.owner`, not `.order`.
 - **Custom data:** merchant-facing, typed, filterable → **custom fields** (`product.set_custom_field('custom.material', 'Cotton')`, `get_custom_field`). Machine/integration data → **`metadata`** (schemaless JSON, write-only in Store API). A new *column* only when your own code queries it heavily.
 - **Side effects go in events / hooks, not callbacks.** React after the fact with a `Spree::Subscriber` (`order.placed`, …); run inside a flow with `Spree.hooks.register('carts.complete.validate', …)`. Don't add `after_save` to Spree models.
 - **Writable API attributes:** `Spree::Product.additional_permitted_attributes += [:brand_id]` — `+=`, never `<<` (the default is frozen).
 - **Services return results, not exceptions:** `result = Spree.cart_add_item_workflow.call(...)`; check `result.success?`.
-- **Money in the API is a string** (`"135.60"`) with a `display_…` twin — render the display one.
+- **Money in the API is a string** (`"135.60"`) and never formatted — show it with `formatMoney(amount, currency, locale)` from `@spree/sdk`. The `display_…` twins are deprecated in the Store API (removed in 6.5) and absent from the Admin and Seller APIs.
 - **Secrets** go in Rails credentials or env vars; Spree's installation settings are all `SPREE_*` env vars (see `spree-customization`). Active Record encryption keys (`ACTIVE_RECORD_ENCRYPTION_*`) must be set in every environment — `create-spree-app` generates a dev set; `spree encryption init` adds one to older projects (see `spree-security`).
 
 ## Where customization goes (short version)

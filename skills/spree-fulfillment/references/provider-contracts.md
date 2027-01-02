@@ -122,8 +122,8 @@ class SpreeAcme::Integration < Spree::Integration
 end
 ```
 
-Responses: 401 on `WebhookSignatureError`; 404 when the integration isn't active in the current
-store; 200 for `nil` events, unmatched tracking codes and swallowed errors (reported via
+Responses: 401 on `WebhookSignatureError`; 404 when there is no active integration with
+that ID; 200 for `nil` events, unmatched tracking codes and swallowed errors (reported via
 `Rails.error`). The endpoint is rate-limited to 120/min per IP.
 
 ## Order routing rule

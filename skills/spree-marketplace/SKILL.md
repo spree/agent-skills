@@ -41,17 +41,17 @@ Events: `seller.invited`, `seller.onboarding_started`, `seller.submitted_for_rev
 
 ## Store preferences (Settings → Marketplace)
 
-All of these can be written via `PATCH /api/v3/admin/store` (`adminClient.store.update({...})`):
+All of these can be written via `PATCH /api/v3/admin/store` (`adminClient.store.update({...})`) under these names. In Ruby each one is read and written with a `preferred_` prefix (`store.preferred_auto_approve_sellers`):
 
 | Preference | Default | Notes |
 |---|---|---|
-| `preferred_payout_provider` | `nil` → `Spree::PayoutProvider::System` | Must be a class name in `Spree.payout_providers`, otherwise the write is refused. A store whose provider vanished from the registry falls back to System |
-| `preferred_default_payouts_schedule_interval` | `monthly` | `daily` / `weekly` / `biweekly` / `monthly` / `manual`. A per-seller value wins |
-| `preferred_default_minimum_payout_amount` | `0` | Balances below this carry forward |
-| `preferred_auto_approve_sellers` | `false` | Admits a seller the moment the checklist is done, with no human review |
-| `preferred_auto_approve_seller_products` | `false` | Submit chains straight into approval (the submission row is still written, marked auto-approved) |
-| `preferred_send_seller_transactional_emails` | `true` | Turn this off if you front seller comms yourself |
-| `preferred_default_commission_tax_rate` | `0` | A **fraction** (`0.23` = 23%). The dashboard shows a percentage |
+| `payout_provider` | `nil` → `Spree::PayoutProvider::System` | The short name of a provider in `Spree.payout_providers` (`system`, `stripe`), otherwise the write is refused. A store whose provider vanished from the registry falls back to System |
+| `default_payouts_schedule_interval` | `monthly` | `daily` / `weekly` / `biweekly` / `monthly` / `manual`. A per-seller value wins |
+| `default_minimum_payout_amount` | `0` | Balances below this carry forward |
+| `auto_approve_sellers` | `false` | Admits a seller the moment the checklist is done, with no human review |
+| `auto_approve_seller_products` | `false` | Submit chains straight into approval (the submission row is still written, marked auto-approved) |
+| `send_seller_transactional_emails` | `true` | Turn this off if you front seller comms yourself |
+| `default_commission_tax_rate` | `0` | A **fraction** (`0.23` = 23%). The dashboard shows a percentage |
 
 ## Onboarding requirements
 
@@ -183,7 +183,7 @@ The full namespace table, operator Admin endpoints and routes are in **[referenc
 
 **Seller panel.** `@spree/seller-dashboard` is a React SPA sharing `@spree/dashboard-core` and `-ui` with the admin dashboard. `create-spree-app` scaffolds it automatically. In an existing project, run `spree add seller-dashboard`, which creates `apps/seller-dashboard/`. It runs on dev port **5174** (the admin dashboard uses 5173), and production serves it at `/sellers`. Things to know:
 - Only set `VITE_API_PROXY_TARGET` in `.env.local`. **Don't set `VITE_SPREE_API_URL` in dev**, because it bypasses the proxy and breaks the `SameSite=Lax` refresh cookie.
-- Customize in `src/plugins.ts` with `defineDashboardPlugin` imported from `@spree/seller-dashboard` (see `spree-dashboard-plugins`). **Only two slots exist**, `seller.team.actions` and `seller.team.after`. For anything else, add a route. The `seller.form_*` slots belong to the *admin* dashboard.
+- Customize in `src/plugins.ts` with `defineDashboardPlugin` imported from `@spree/seller-dashboard` (see `spree-dashboard-plugins`). These slots exist: `seller.product.form_main`, `seller.product.form_sidebar`, `seller.profile.form_main`, `seller.profile.form_sidebar`, `seller.order.form_sidebar`, `seller.payout.form_sidebar`, `seller.team.actions` and `seller.team.after`. For anything else, add a route. `seller.form_main` and `seller.form_sidebar` belong to the *admin* dashboard.
 - It ships **English, Arabic, Dutch (6.1), French, German, Japanese, Polish, Simplified Chinese and Vietnamese** (`src/locales/{en,ar,de,fr,ja,nl,pl,vi,zh-CN}.json`). Each seller user picks a language in the account dialog; it's saved as `selected_locale` on their account (`PATCH /seller/me`) and adopted at sign-in on any browser. Switching reloads the page. To add a language, drop another `src/locales/<code>.json` into the panel — it's discovered from the bundle files, not the API. There's no branding config: restyle through Tailwind and override translation keys for copy.
 - The account dialog edits the signed-in person (name, photo, language) via `PATCH /seller/me`; the seller business (public profile) is `PATCH /seller/profile`. Keep that split in custom UIs.
 

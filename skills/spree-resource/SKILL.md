@@ -42,12 +42,12 @@ Field syntax follows Rails' attribute parser, with Spree conventions applied:
 | `active:boolean` / `active:boolean{true}` | From 6.1 a boolean column defaults to `false`; set another default in braces |
 | `name:string:index` | Non-unique index |
 | `slug:string:uniq` | Unique index + uniqueness validation — scoped to `store_id` when the model is store-scoped (the default), plus `spree_base_uniqueness_scope` |
-| `brand:belongs_to` (or `:references`) | `belongs_to` with `class_name`, index, **no FK constraint**, `null: false` |
+| `brand:belongs_to` (or `:references`) | `belongs_to` with `class_name`, index, `null: false`. From 6.2 a foreign key with `on_delete: :cascade`, except for customers, staff and polymorphic references; before 6.2 no foreign key |
 | `category:belongs_to{TaxCategory}` | Explicit class hint (unqualified names only) → `class_name: 'TaxCategory'`, resolved inside the `Spree` namespace |
 | `description:rich_text` | `has_spree_rich_text` + `Spree::SanitizableRichText` |
 | `logo:attachment` / `photos:attachments` | `has_one_attached` / `has_many_attached` |
 
-`belongs_to` class resolution: `user` → `Spree.customer_class`; `admin_user`, `created_by`, `approver`, `canceler` → `Spree.admin_user_class`; anything else → `Spree::<Camelized>`.
+`belongs_to` class resolution: `user` (and `customer` from 6.2) → `Spree.customer_class`; `admin_user`, `created_by`, `approver`, `canceler` → `Spree.admin_user_class`; anything else → `Spree::<Camelized>`.
 
 ## Flags
 
@@ -96,6 +96,8 @@ module Spree
 
     validates :name, presence: true
     validates :slug, presence: true, uniqueness: { scope: [:store_id, *spree_base_uniqueness_scope] }
+    validates :active, inclusion: { in: [true, false] }
+
     self.whitelisted_ransackable_attributes = %w[name slug active]
     self.whitelisted_ransackable_associations = %w[]
     self.whitelisted_ransackable_scopes = %w[]
@@ -144,15 +146,17 @@ end
 
    Until you grant `read_brands` / `write_brands` to a staff role (dashboard **Settings → Roles**, the Admin API, or seeds) or mint them on a secret key, only full-access principals get in (the `admin` role, `read_all`/`write_all` keys). The label lives under `spree.permissions_catalog.resources.brands` (`label`, optional `description`). With `--no-admin` nothing is registered. See `spree-auth-permissions`.
 4. **Store-scoping on reads** — the base controller scopes collections with `Model.for_store(current_store)`. `SingleStoreResource` provides that scope; for `--no-store-scoped` models `for_store` falls back to `current_store.<plural>` if the association exists, else the whole table. Add `has_many :brands, class_name: 'Spree::Brand', dependent: :destroy` to `Spree::Store` with a model extension (`spree-model-extensions`) if you want `current_store.brands`. A permission decides *whether* someone may read brands, not *which* ones — keep lookups store-scoped.
-5. **Permitted attributes** — the generated controllers declare the writable columns in `resource_permitted_attributes` (not a `permitted_params` override), so extension-declared attributes (`Spree::Brand.additional_permitted_attributes += [...]`) and param normalization still apply:
+5. **Permitted attributes** — the generated Admin controller declares the writable columns in `request_params` (not a `permitted_params` override), so extension-declared attributes (`Spree::Brand.additional_permitted_attributes += [...]`) and param normalization still apply:
 
    ```ruby
-   def resource_permitted_attributes
-     [:name, :slug, :active]
+   request_params :brand do |body|
+     body.attribute :name, :string, required: true, on: :create
+     body.attribute :slug, :string, required: true, on: :create
+     body.attribute :active, :boolean
    end
    ```
 
-   Edit the list to drop columns clients shouldn't write — but the controllers are managed, so a re-run restores the template.
+   The same declaration documents the body (`request_body_for`) and types the SDK request. Edit it to drop columns clients shouldn't write — but the controllers are managed, so a re-run restores the template.
 6. **Run the specs** — `spree test spec/controllers/spree/api/v3/` (without Docker: `spree exec env RAILS_ENV=test bundle exec rspec spec/controllers/spree/api/v3/`). The specs use the `'API v3 Store guest'` / `'API v3 Admin authenticated'` shared contexts from `spree_api`'s testing support (see `spree-testing`).
 7. **Document it** — fill in the integration spec's descriptions, add specs for any custom member actions, then `spree task openapi:generate` and commit `openapi/admin.yaml` (next section).
 
@@ -169,7 +173,7 @@ Extensions append statuses with `Spree::Brand.add_status('paused', after: 'activ
 
 ## Documenting endpoints (OpenAPI)
 
-Since 6.0.3 a custom endpoint is documented the way core documents its own: rswag integration specs, generated into an OpenAPI file you commit. That one file drives three things:
+A custom endpoint is documented the way core documents its own: rswag integration specs, generated into an OpenAPI file you commit. That one file drives three things:
 
 - **Agent tools.** Spree merges every engine's and the app's `openapi/admin.yaml` into core's document at runtime. Each documented admin action other than CRUD becomes an Admin MCP / dashboard-assistant tool, with nothing to register (see `spree-mcp`).
 - **Typed SDK clients.** `spree sdk generate` builds an SDK extension package from the document (see `spree-typescript-sdk`).
@@ -178,7 +182,7 @@ Since 6.0.3 a custom endpoint is documented the way core documents its own: rswa
 ### Setup
 
 - **Projects from `create-spree-app`** already ship `server/spec/swagger_helper.rb` and `server/spec/agent_tools_spec.rb`.
-- **Older projects or extensions** need `spree_dev_tools` 1.0.1 or later (Spree 6.0.3+):
+- **Older projects or extensions** need `spree_dev_tools` 1.0.1 or later:
 
   ```bash
   spree generate spree_dev_tools:openapi          # app
@@ -232,6 +236,7 @@ end
 | `admin_scope_note 'text'` | A free-form scope note, for endpoints whose scope is resolved at request time. |
 | `agent_tool false, reason: '…'` / `agent_tool true` | Opts a write out of agent tools (a reason is required) or opts a read in. See `spree-mcp`. |
 | `operationId 'quotes_resend'` | Overrides the derived tool and SDK method name. Use it when two operations would collide. |
+| `sdk_method :resend, namespace: :quotes` | Names the SDK method (and optionally its client namespace) without renaming the agent tool. |
 
 **Writing good summaries and descriptions.** The summary is the first line; the description is the paragraph that follows. Agents choose tools by this text, and the SDK puts it in JSDoc. Describe what the operation does and when to use it, not how it's implemented.
 
@@ -295,7 +300,7 @@ For a writable customer resource, remember the Store API authorizes by ownership
 
 ## Model only — no API surface
 
-`spree:model` produces the model + migration with the same conventions (prefixed ID, `Spree.base_class`, store scoping, lifecycle events, `null: false`, no FKs, ransack allowlists) and accepts the same model flags (`--paranoid`, `--custom-fields`, `--id-prefix`, `--parent`, `--no-store-scoped`, `--no-lifecycle-events`). Unlike `api_resource`, it keeps Rails' test-framework hooks, so with rspec/factory_bot configured you also get a stub model spec and factory.
+`spree:model` produces the model + migration with the same conventions (prefixed ID, `Spree.base_class`, store scoping, lifecycle events, `null: false`, the same foreign keys, ransack allowlists) and accepts the same model flags (`--paranoid`, `--custom-fields`, `--id-prefix`, `--parent`, `--no-store-scoped`, `--no-lifecycle-events`). Unlike `api_resource`, it keeps Rails' test-framework hooks, so with rspec/factory_bot configured you also get a stub model spec and factory.
 
 ```bash
 spree generate model BrandImage position:integer brand:belongs_to
@@ -305,7 +310,7 @@ Use it when the record is internal (log, join table), only reachable through a p
 
 ## Gotchas
 
-- **Don't add FK constraints** or Rails enums; keep `foreign_key: false` and string statuses.
+- **Don't use Rails enums**; use string statuses. Keep the `foreign_key:` option the generator wrote.
 - **Extending core models** (e.g. `brand_id` on products) is a model extension (`Spree.model_extensions.add`) + `Spree::Product.additional_permitted_attributes += [:brand_id]` (never `<<` — the array is frozen). See `spree-model-extensions`.
 - **Jobs, tasks, console:** store-scoped records need a store. Set `Spree::Current.store = store` (don't rely on `Spree::Store.default`, which can be nil).
 - **Custom read-only member actions** — add them to `read_actions` in the controller so they map to `read_*` instead of `write_*`.

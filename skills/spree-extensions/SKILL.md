@@ -1,6 +1,6 @@
 ---
 name: spree-extensions
-description: Use when installing a Spree gem (spree_stripe, spree_easypost, spree_meilisearch, spree_opentelemetry, spree_i18n, spree_adyen, spree_multi_store…) or building your own reusable Spree 6 extension — a gem (Rails engine) for models, API endpoints, permissions, hooks and providers, paired with a dashboard plugin (npm package) for admin screens. Common phrasings - "add Stripe", "install spree_X", "create a Spree extension", "build a gem for Spree", "spree-extension create", "share this across apps", "register a provider from my gem", "engine initializer", "after_initialize vs to_prepare", "extension migrations", "ship openapi.yaml in my gem", "agent tools from my extension", "npm client for my extension". For single-app customization start with spree-customization — most work doesn't need a gem.
+description: Use when installing a Spree gem (spree_stripe, spree_easypost, spree_meilisearch, spree_opentelemetry, spree_adyen, spree_multi_store…) or building your own reusable Spree 6 extension — a gem (Rails engine) for models, API endpoints, permissions, hooks and providers, paired with a dashboard plugin (npm package) for admin screens. Common phrasings - "add Stripe", "install spree_X", "create a Spree extension", "build a gem for Spree", "spree-extension create", "share this across apps", "register a provider from my gem", "engine initializer", "after_initialize vs to_prepare", "extension migrations", "ship openapi.yaml in my gem", "agent tools from my extension", "npm client for my extension". For single-app customization start with spree-customization — most work doesn't need a gem.
 ---
 
 # Spree Extensions
@@ -60,13 +60,13 @@ The `spree-starter` server Gemfile (what `create-spree-app` clones into `server/
 | `spree_meilisearch` | Meilisearch search provider (`SpreeMeilisearch::SearchProvider`) |
 | `spree_opentelemetry` | OpenTelemetry tracing (dormant until `OTEL_*` env is set) |
 | `spree_mcp` | The Admin MCP server at `/api/v3/admin/mcp` (`spree add mcp` on older projects). See `spree-mcp` |
-| `spree_i18n` | UI translations |
+| `spree_avalara` | Avalara AvaTax tax provider |
 
-Not in the starter, installed with one command: `spree add klaviyo` (`spree_klaviyo`, from 6.1: sends customers, newsletter sign-ups and order events to Klaviyo; `spree_klaviyo` 1.x does not run on Spree 6) and `spree add avatax` (`spree_avalara`).
+Not in the starter, installed with one command: `spree add stripe_tax` (`spree_stripe_tax`, Stripe Tax, from 6.2) and `spree add klaviyo` (`spree_klaviyo`, from 6.1: sends customers, newsletter sign-ups and order events to Klaviyo; `spree_klaviyo` 1.x does not run on Spree 6). Spree's own translations are in its gems: don't add `spree_i18n`.
 
-`spree_paypal_checkout` ships with Spree at the same version from 6.0.3 and `spree_adyen` from 6.0.6; projects scaffolded from older templates add them with `spree add paypal` / `spree add adyen`, which pin the gem to the project's Spree version (upgrade Spree first on an older patch). The 0.x releases of both gems do not run on Spree 6. For any community gem from the Spree 4/5 era (`spree_reviews`, `spree_avatax_official`, …), check the `spree_core` constraint first; most need porting (no `spree_admin`, no `Spree::Adjustment`, no state machines). Integrations catalog: `https://spreecommerce.org/docs/integrations`.
+The gems above are released with Spree at the same version. Projects scaffolded from older templates add them with `spree add paypal`, `spree add adyen` or `spree add avalara`, which pin the gem to the project's Spree version. The 0.x releases of both gems do not run on Spree 6. For any community gem from the Spree 4/5 era (`spree_reviews`, `spree_avatax_official`, …), check the `spree_core` constraint first; most need porting (no `spree_admin`, no `Spree::Adjustment`, no state machines). Integrations catalog: `https://spreecommerce.org/docs/integrations`.
 
-Multi-store *sharing* (one product/promotion/payment method across several stores) is not core — core records belong to one store. Use the `spree_multi_store` extension for that.
+An installation has one store: products, promotions and payment methods belong to it. To sell through several storefronts or regions, use channels and markets (`spree-data-model`), not a second store.
 
 ## Building an extension
 
@@ -76,7 +76,7 @@ spree-extension create reviews            # → ./spree_reviews
 cd spree_reviews
 ```
 
-The 2.x scaffold depends on `spree_core` + `spree_api` (`>= 6.0.0.beta`), and ships:
+The 2.x scaffold depends on `spree_core` + `spree_api`, and ships:
 - `lib/spree_reviews/engine.rb` — a `config.to_prepare` that loads every `app/**/*_decorator*.rb` (boot + each dev reload) and a commented `additional_permitted_attributes +=` example.
 - `config/initializers/spree.rb` — the extension's registration file, loaded by the host at boot like any initializer, with commented examples for `register_scope`, `Spree.hooks.register` and an `after_initialize` block for subscribers and registries.
 - `config/routes.rb` — the `Spree::Core::Engine.add_routes` hook, `lib/spree_reviews/factories.rb`, and an `install` generator that copies migrations.
@@ -86,8 +86,8 @@ The 2.x scaffold depends on `spree_core` + `spree_api` (`>= 6.0.0.beta`), and sh
 ```ruby
 # db/migrate/20260901000000_create_spree_reviews.rb
 create_table :spree_reviews do |t|
-  t.references :store, null: false, index: true, foreign_key: false
-  t.references :product, null: false, index: true, foreign_key: false
+  t.references :store, null: false, foreign_key: { to_table: :spree_stores, on_delete: :cascade }
+  t.references :product, null: false, foreign_key: { to_table: :spree_products, on_delete: :cascade }
   t.integer :rating, null: false
   t.text :body
   t.boolean :approved, null: false, default: false
@@ -114,11 +114,11 @@ module Spree
 end
 ```
 
-Conventions: `Spree.base_class`, no FK constraints, `class_name` on associations, store-scoped data, prefixed IDs, events instead of callbacks.
+Conventions: `Spree.base_class`, foreign keys on references except to customers, staff and polymorphic records, `class_name` on associations, store-scoped data, prefixed IDs, events instead of callbacks.
 
 ### API
 
-Store API controller inherits `Spree::Api::V3::Store::ResourceController`; Admin API controller inherits `Spree::Api::V3::Admin::ResourceController` and **must** declare `scoped_resource :reviews` (the permission gate) and `resource_permitted_attributes`. Serializers subclass `Spree::Api::V3::BaseSerializer` (admin serializer extends the store one). Routes:
+Store API controller inherits `Spree::Api::V3::Store::ResourceController`; Admin API controller inherits `Spree::Api::V3::Admin::ResourceController` and **must** declare `scoped_resource :reviews` (the permission gate) and `request_params` (the writable attributes). Serializers subclass `Spree::Api::V3::BaseSerializer` (admin serializer extends the store one). Routes:
 
 ```ruby
 # config/routes.rb
@@ -153,7 +153,7 @@ bundle exec rake spree:openapi:generate       # writes openapi/*.yaml from spec/
 - **Typed client.** An npm package next to the gem sets `"spree": { "extension": "../my_extension" }` in its `package.json` and runs `spree sdk generate`. Apps then use `extendAdminClient(createAdminClient(…))`. See `spree-typescript-sdk`.
 - Give the gem's serializers names the SDK doesn't use (not `OrderSerializer`), or generated types clash.
 
-### Extension hooks (6.0.3+)
+### Extension hooks
 
 - `Spree::Dependencies.register` puts the extension's own workflows behind a key that a store can swap, the same way core's `*_workflow` keys work (see `spree-dependencies` for swapping).
 - `Spree.cart_copiers` copies an extension's cart-owned records onto the order the cart becomes.
@@ -177,7 +177,7 @@ Spree.permissions.register_scope(:reviews, group: :catalog, resources: -> { [Spr
 Spree.hooks.register('products.activate.validate', 'SpreeReviews::RequireDescription')
 
 Rails.application.config.after_initialize do
-  Spree.subscribers << SpreeReviews::ReviewRequestSubscriber   # pass the class — a String crashed production boot through 6.0.0.beta4
+  Spree.subscribers << SpreeReviews::ReviewRequestSubscriber   # pass the class, not a String
   Spree.integrations << 'SpreeReviews::Integration'            # if the gem needs per-store credentials
   Spree.model_extensions.add('Spree::Product', 'SpreeReviews::ProductReviews')  # has_many :reviews, as a concern
 end
@@ -237,7 +237,7 @@ Uses RSpec via `spree_dev_tools`. From 6.2, take Spree's records from its fixtur
 - **Admin controller without `scoped_resource`** raises at request time — every Admin API controller must name its permission scope.
 - **Migrations don't auto-apply.** After bumping an extension, re-run its install generator (or `spree exec bin/rails railties:install:migrations`) then `spree migrate`. `spree migrate` alone only installs core migrations.
 - **Don't rename copied migrations** — the `.<engine_name>.rb` suffix is how Rails skips already-copied ones and how Spree's boot check spots missing ones.
-- **Credentials belong in a `Spree::Integration`** (per store, `:password` preferences are masked), not ENV — a multi-store app pays/ships from different accounts.
+- **Credentials belong in a `Spree::Integration`** (per store, `:password` preferences are masked), not ENV — staff enter and change them in the dashboard.
 - **Two decorators on the same method** — last loaded wins. Prefer hooks, events and model extensions so extensions compose.
 - **Subscriber code hot-reloads**; changing a *registration* (the initializer) needs a restart.
 
@@ -246,5 +246,5 @@ Uses RSpec via `spree_dev_tools`. From 6.2, take Spree's records from its fixtur
 - Extension tutorial: `node_modules/@spree/docs/dist/developer/contributing/creating-an-extension.md`
 - Providers & integrations: `node_modules/@spree/docs/dist/developer/providers/overview.md`
 - Dashboard plugins: `node_modules/@spree/docs/dist/developer/dashboard/plugins/{overview,scaffolding,distributing}.md`
-- Customization quickstart: https://spreecommerce.org/docs/developer/customization/quickstart
+- Customization quickstart: https://spreecommerce.org/docs/developer/customization/overview
 - Related skills: `spree-customization`, `spree-providers`, `spree-workflows`, `spree-resource`, `spree-mcp`, `spree-typescript-sdk`, `spree-auth-permissions`, `spree-dashboard-plugins`, `spree-testing`

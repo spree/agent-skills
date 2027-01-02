@@ -116,7 +116,7 @@ variant.price_for(currency: 'EUR', user: customer, quantity: 24)   # hash form
 Spree::Pricing::Context.from_order(variant, cart)        # uses the cart's own market/channel/customer
 ```
 
-The Store API builds this context from `X-Spree-Currency` / `X-Spree-Country`, the channel of the API key, and the authenticated customer — no manual work. There's no in-process price cache. Only guest responses are publicly cacheable (`Vary: Accept, x-spree-currency, x-spree-locale, x-spree-channel`); authenticated ones are `private, no-store`. Country isn't in `Vary` but picks the market — add it to your CDN/app cache key (see `spree-i18n`).
+The Store API builds this context from `X-Spree-Currency` / `X-Spree-Country`, the channel of the API key, and the authenticated customer — no manual work. There's no in-process price cache. Only guest responses are publicly cacheable (`Vary` covers the API key, country, currency, locale and channel headers); authenticated ones are `private, no-store`. A cache of your own must key on the same values (see `spree-i18n`).
 
 **External pricing (ERP, contract pricing):** configure a pricing provider (`Spree::PricingProvider::Base#price_for(context)`, `handles?`, `cache_ttl`) — it runs on the catalog read path, so declare a `cache_ttl` and decline anonymous contexts in `handles?`. See `spree-providers`.
 
@@ -139,11 +139,11 @@ A context without `quantity` (listings, exports) is priced at the bottom rung.
 
 Every change to a **base** price amount writes a `Spree::PriceHistory` row (price-list prices aren't tracked). `price.prior_price` returns the lowest amount recorded in the last 30 days (it includes the just-set amount).
 
-- Per-store preferences: `preferred_track_price_history` (default `true`), `preferred_price_history_retention_days` (default 30). The global `Spree::Config[:track_price_history]` is deprecated — set it on the store:
+- Per-store preferences: `track_price_history` (default `true`) and, in Ruby only, `store.preferred_price_history_retention_days` (default 30). The global `Spree::Config[:track_price_history]` is deprecated — set it on the store:
   ```typescript
-  await admin.store.update({ preferred_track_price_history: false })   // non-EU store
+  await admin.store.update({ track_price_history: false })   // non-EU store
   ```
-- Store API: `?expand=prior_price` on products/variants → `{ amount, currency, display_amount, recorded_at }`.
+- Store API: `?expand=prior_price` on products/variants → `{ amount, currency, recorded_at }` (`display_amount` is deprecated).
 - Tasks: `spree task price_history:seed` (one-time baseline, skips prices that already have history), `spree task price_history:prune` (schedule it — e.g. a Solid Queue recurring task).
 
 ## Bulk updates

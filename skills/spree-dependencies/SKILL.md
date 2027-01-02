@@ -1,6 +1,6 @@
 ---
 name: spree-dependencies
-description: Use when the user wants to replace a whole Spree 6 service, workflow or API serializer with their own class (add-to-cart, checkout completion, cart totals, order statuses, an API v3 serializer). A swap is a last resort, so this skill first routes the need to hooks, subscribers, providers, extension fields or model extensions. Common phrasings include "Spree.dependencies", "Spree::Dependencies", "swap a service", "replace Spree::Carts::AddItem", "cart_add_item_workflow", "carts_complete_workflow", "cart_recalculate_totals_workflow", "override an API serializer", "Spree.api.product_serializer", "dependency injection in Spree", "spree:dependencies:list", "spree:dependencies:overrides", "my cart_add_item_service override stopped working", "what can I swap". Covers when a swap is justified, subclassing a shipped workflow, service vs workflow seams, legacy *_service keys that are stashed not applied, API serializer seams, per-controller overrides, and the introspection tasks.
+description: Use when the user wants to replace a whole Spree 6 service, workflow or API serializer with their own class (add-to-cart, checkout completion, cart totals, order statuses, an API v3 serializer). A swap is a last resort, so this skill first routes the need to hooks, subscribers, providers, extension fields or model extensions. Common phrasings include "Spree.dependencies", "Spree::Dependencies", "swap a service", "replace Spree::Carts::AddItem", "cart_add_item_workflow", "carts_complete_workflow", "cart_recalculate_totals_workflow", "override an API serializer", "Spree.api.product_serializer", "dependency injection in Spree", "spree:dependencies:list", "spree:dependencies:overrides", "my cart_add_item_service override stopped working", "what can I swap". Covers when a swap is justified, subclassing a shipped workflow, service vs workflow keys, legacy *_service keys that are stashed not applied, API serializer keys, per-controller overrides, and the introspection tasks.
 ---
 
 # Spree Dependencies (swapping whole classes)
@@ -26,9 +26,9 @@ Replacing a class means **you own a copy** that must be re-synced with every Spr
 
 See the `spree-workflows` skill for the hook catalog. Swap a class only when you are genuinely replacing *how* something is computed and no hook can change it (a different merge strategy, a custom buy-box ranking, a commission model).
 
-## The seams
+## The injection points
 
-`Spree::Core::Dependencies::INJECTION_POINTS_WITH_DEFAULTS` (in `spree_core`, `lib/spree/core/dependencies.rb`) defines **167 core injection points**; **106** of them are `*_workflow` keys. `Spree::Api::ApiDependencies::INJECTION_POINTS_WITH_DEFAULTS` (`spree_api`, `lib/spree/api/dependencies.rb`) holds **272 API points — serializers only**: 91 Store (`product_serializer`), 139 Admin (`admin_product_serializer`), 42 Seller (`seller_*_serializer`). (Counts from the 6.0 source; run `spree task dependencies:list` for your version.)
+`Spree::Core::Dependencies::INJECTION_POINTS_WITH_DEFAULTS` (in `spree_core`, `lib/spree/core/dependencies.rb`) defines about **200 core injection points**; some **140** of them are `*_workflow` keys. `Spree::Api::ApiDependencies::INJECTION_POINTS_WITH_DEFAULTS` (`spree_api`, `lib/spree/api/dependencies.rb`) holds the **API points — serializers only**: about 110 Store (`product_serializer`), 200 Admin (`admin_product_serializer`) and 60 Seller (`seller_*_serializer`). (Counts from the 6.2 source; run `spree task dependencies:list` for your version.)
 
 Naming tells you the contract:
 
@@ -42,10 +42,10 @@ Frequently swapped:
 
 | Key | Default | Notes |
 |---|---|---|
-| `cart_add_item_workflow` | `Spree::Carts::AddItem` | `perform(variant:, cart:, quantity:, metadata:, options:, price:)` |
+| `cart_add_item_workflow` | `Spree::Carts::AddItem` | `perform(variant:, cart:, quantity:, metadata:, options:, price:, custom_fields:, recipient:)` |
 | `cart_upsert_items_workflow` | `Spree::Carts::UpsertItems` | set-quantity / remove / bulk |
 | `cart_recalculate_workflow` | `Spree::Carts::Recalculate` | full reprice (delivery, promotions, totals) |
-| `cart_recalculate_totals_workflow` | `Spree::Carts::RecalculateTotals` | the single totals seam (discount/fee/tax rows → sums) |
+| `cart_recalculate_totals_workflow` | `Spree::Carts::RecalculateTotals` | the single place totals are computed (discount/fee/tax rows → sums) |
 | `order_recalculate_totals_workflow` | `Spree::Orders::RecalculateTotals` | post-placement re-sum twin |
 | `cart_merge_workflow` | `Spree::Carts::Merge` | guest→customer cart merge |
 | `carts_complete_workflow` | `Spree::Carts::Complete` | checkout completion — prefer `carts.complete.*` hooks |
@@ -111,7 +111,7 @@ Rules for workflow replacements:
 - To change one piece, override the private step method (e.g. `add_to_line_item`) and call `super` — but step names are internals and can change between releases; a hook is safer.
 - Return a `Spree::ServiceModule::Result` (`super`'s, or `success(value)`); a non-Result return is wrapped in `success`.
 - Callers of `Spree.cart_add_item_workflow` expect the parent's `Result#value` type (a line item here). Don't change it.
-- Workflows collaborate through other seams (`step :recalculate, with: -> { Spree.cart_recalculate_workflow }`), so swapping one seam affects every flow that delegates to it.
+- Workflows collaborate through other keys (`step :recalculate, with: -> { Spree.cart_recalculate_workflow }`), so swapping one key affects every flow that delegates to it.
 
 ## Replacing a plain service
 
@@ -135,7 +135,7 @@ Inherit from the default so you keep `Spree::ServiceModule::Base` wiring (class-
 
 ## Legacy `*_service` keys are stashed, not applied
 
-Seams that became workflows still accept the old names so apps boot — but **assigning one does nothing**. The value is stored, a deprecation warning says "NO LONGER CONSULTED by Spree — the override was not applied", and Spree keeps calling the workflow. A class written against the old service contract (`call(order:, …)` with `run` steps) isn't interchangeable with the workflow contract. Port it: subclass the workflow, move logic into `perform`/hooks, assign the new key. These names are removed in 6.3.
+Keys that became workflows still accept the old names so apps boot — but **assigning one does nothing**. The value is stored, a deprecation warning says "NO LONGER CONSULTED by Spree — the override was not applied", and Spree keeps calling the workflow. A class written against the old service contract (`call(order:, …)` with `run` steps) isn't interchangeable with the workflow contract. Port it: subclass the workflow, move logic into `perform`/hooks, assign the new key. These names are removed in 6.3, the two company ones in 6.5.
 
 | Legacy key (stash-only) | Assign this instead | Default |
 |---|---|---|
@@ -150,6 +150,8 @@ Seams that became workflows still accept the old names so apps boot — but **as
 | `shipment_update_service`, `fulfillment_update_service` | `fulfillment_update_workflow` | `Spree::Fulfillments::Update` |
 | `payments_handle_webhook_service` | `payments_handle_webhook_workflow` | `Spree::Payments::HandleWebhook` |
 | `gift_card_apply/remove/redeem_service` | `gift_card_apply/remove/redeem_workflow` | `Spree::GiftCards::*` |
+| `company_add_member_service` (from 6.2) | `company_add_member_workflow` | `Spree::Companies::AddMember` |
+| `company_invitation_accept_service` (from 6.2) | `company_invitation_accept_workflow` | `Spree::CompanyInvitations::Accept` |
 
 Pure renames (applied, with a warning): `checkout_add_store_credit_service` → `store_credit_apply_service`, `checkout_remove_store_credit_service` → `store_credit_remove_service`; API `stock_item_serializer` → `stock_level_serializer`, `digital_serializer` → `digital_asset_serializer` (and `admin_` twins).
 
@@ -157,7 +159,7 @@ Pure renames (applied, with a warning): `checkout_add_store_credit_service` → 
 
 ## API serializers
 
-API dependencies are **serializers only** — there are no per-API service keys; every endpoint calls the core `Spree.<key>` seams directly.
+API dependencies are **serializers only** — there are no per-API service keys; every endpoint calls the core `Spree.<key>` directly.
 
 ```ruby
 # server/app/serializers/my_store/product_serializer.rb
@@ -198,9 +200,9 @@ end
 Spree::Api::V3::Store::ProductsController.prepend(Spree::Api::V3::Store::ProductsControllerDecorator)
 ```
 
-There are no per-controller `*_service` hooks — controllers call the global seams. See `spree-decorators`.
+There are no per-controller `*_service` hooks — controllers call the global keys. See `spree-decorators`.
 
-## Using seams from your own code
+## Using injection points from your own code
 
 ```ruby
 Spree.cart_add_item_workflow.call(cart: cart, variant: variant, quantity: 1)   # resolves overrides
@@ -216,10 +218,10 @@ Syntax: `Spree.<key> = 'MyApp::Carts::AddItem'`, or `Spree.dependencies { |d| d.
 ## Inspecting overrides
 
 ```bash
-spree task dependencies:list        # every seam with its current value, [OVERRIDDEN] marked
+spree task dependencies:list        # every key with its current value, [OVERRIDDEN] marked
 spree task dependencies:list | grep workflow
 spree task dependencies:overrides   # only overrides: default -> current (file:line that set it)
-spree task dependencies:validate    # constantize every seam; exits 1 on NameError — good CI check
+spree task dependencies:validate    # constantize every key; exits 1 on NameError — good CI check
 ```
 
 `overrides` is the first thing to run on an inherited project. Programmatic equivalents: `Spree::Dependencies.current_values`, `.overridden?(:cart_add_item_workflow)`, `.override_info(:cart_add_item_workflow)`, `.validate!`; `Spree::Api::Dependencies` for the API side. Legacy stash-only writes don't appear as overrides — grep initializers for `_service =` after upgrading.
@@ -234,7 +236,7 @@ spree task dependencies:validate    # constantize every seam; exits 1 on NameErr
 
 ## Where to read further
 
-- `node_modules/@spree/docs/dist/developer/customization/dependencies.md` (https://spreecommerce.org/docs/developer/customization/dependencies) — note: parts of the published page still show API v2 `storefront_*` keys; the source constants are authoritative.
+- `node_modules/@spree/docs/dist/developer/customization/dependencies.md` (https://spreecommerce.org/docs/developer/customization/dependencies)
 - `node_modules/@spree/docs/dist/developer/customization/workflows.md` — hooks, the preferred alternative
 - Source: `spree_core` `lib/spree/core/dependencies.rb` (`INJECTION_POINTS_WITH_DEFAULTS`, `LEGACY_WORKFLOW_KEYS`, `LEGACY_SERVICE_KEYS`, `RENAMED_SERVICE_KEYS`), `spree_api` `lib/spree/api/dependencies.rb`, `lib/tasks/dependencies.rake`
 - Related skills: `spree-workflows`, `spree-customization`, `spree-decorators`, `spree-extensions`

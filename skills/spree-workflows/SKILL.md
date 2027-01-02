@@ -154,7 +154,6 @@ Inspect at runtime (there is no task for it, use `spree console`):
 
 ```ruby
 Spree.hooks.workflows                     # { 'carts.add_item' => 'Spree::Carts::AddItem', ... }
-Spree.hooks.carts                         # { 'carts.add_item' => [:validate, :after_item_added], ... }
 Spree::Carts::Complete.declared_hooks     # [:validate, :before_finalize, :after_finalize]
 Spree.hooks.keys                          # keys with registered handlers
 Spree.hooks.handler_count('carts.complete.validate')
@@ -296,7 +295,7 @@ end
 ## Gotchas
 
 - **Swapping a workflow class changes its hook key.** `MyApp::Carts::AddItem < Spree::Carts::AddItem` dispatches `my_app.carts.add_item.*` — every handler on `carts.add_item.*` (yours, extensions', core's) silently stops firing. If you must subclass, declare `workflow_key 'carts.add_item'` in it. See `spree-dependencies`.
-- Registering on `orders.complete.*` raises `UnknownHookError` at boot (eager load) — `Spree::Orders::Complete` declares no hooks. Checkout goes through `carts.complete`.
+- `orders.complete` has one hook, `validate`. It runs when staff complete a draft order and is skipped at checkout, where `carts.complete.validate` has already run. Any other `orders.complete.*` key raises `UnknownHookError` at boot (eager load); use `carts.complete.*` for checkout.
 - `carts.recalculate_totals` only has `set_tax_line_context`; promotion context is on `carts.recalculate`.
 - **Workflows run from jobs, tasks or the console need a store context.** Set `Spree::Current.store = cart.store` (or `order.store`) first — `Spree::Store.default` may be nil. A job walking records of several stores wraps each in `Spree::Current.with_store(record.store) { … }` (or `each_store_of(relation)` in a `Spree::BaseJob` subclass). Doing so also arms the dev/test `Spree::StoreScopeGuard` for that job, so an unscoped query inside a handler you wrote gets flagged there just as it would in an API request.
 - Validate hooks see arguments, not results: `workflow.line_item`, `workflow.order`, `workflow.fulfillment` are nil until the step that sets them has run.

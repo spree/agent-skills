@@ -17,15 +17,15 @@ Spree 6 is API-first: the hot paths are **Store API requests** (catalog reads, c
 
 Cart mutations (`Spree::Carts::AddItem`, `UpsertItems`, line item updates/removals and other cart edits) run `Spree.cart_recalculate_workflow` (`Spree::Carts::Recalculate`), which:
 
-1. refreshes totals via `Spree.cart_recalculate_totals_workflow` (`Spree::Carts::RecalculateTotals`),
+1. refreshes the item subtotal and quantity (before 6.2 a full `RecalculateTotals` run),
 2. rebuilds delivery proposals (`cart.ensure_updated_fulfillments` — delivery rate providers run here),
 3. activates promotions (`set_promotion_context` hook, then `Spree::PromotionHandler::Cart`),
-4. runs `RecalculateTotals` **again** to rebuild discounts and tax,
+4. runs `Spree.cart_recalculate_totals_workflow` (`Spree::Carts::RecalculateTotals`) to rebuild discounts, fees, tax and totals,
 5. runs `after_recalculate` hook handlers.
 
 `RecalculateTotals` regenerates typed rows (`Spree::Discount`, `Spree::Fee`, `Spree::TaxLine`) and calls `cart.tax_provider.estimate(...)` each time it runs on an unplaced cart. Consequences:
 
-- **An external tax provider is called at least twice per cart write.** Cache estimates inside your provider (key on line items, quantities, amounts, ship-to address, exemptions) and keep timeouts tight. Placed orders are money-frozen and skip regeneration.
+- **An external tax provider is called on every cart write** (twice before 6.2). Cache estimates inside your provider (key on line items, quantities, amounts, ship-to address, exemptions) and keep timeouts tight. Placed orders are money-frozen and skip regeneration.
 - **External delivery rate providers** run on every proposal rebuild — cache quotes per (address, package contents).
 - **Hook handlers** (`carts.recalculate.after_recalculate`, `carts.recalculate.set_promotion_context`, `carts.recalculate_totals.set_tax_line_context`) run on every write. Keep them query-light; push anything non-essential to an event subscriber (`cart.updated`) which runs async.
 - **Never** do network I/O inside a DB transaction. In your own workflows use `external_step` for gateway/network calls — it raises if run inside a workflow transaction and marks the span as a client call.
@@ -38,6 +38,7 @@ The Store API's `ResourceController#collection` already chains `.includes(collec
 ```ruby
 # Spree::Api::V3::Store::ProductsController#scope_includes (abridged)
 [:seller, {
+  product_publications: [],
   primary_media: [attachment_attachment: :blob, poster_attachment: :blob],
   default_variant: [:prices, stock_levels: [:stock_location, :active_stock_reservations]],
   variants: [:prices, :seller, stock_levels: [:stock_location, :active_stock_reservations]]
@@ -62,7 +63,7 @@ products = current_store.products.active
 
 Store catalog controllers (products, categories, collections, markets, currencies, locales, policies, sellers) include `Spree::Api::V3::HttpCaching`:
 
-- **Guests** get `Cache-Control: public` (5 min, `stale-while-revalidate` on lists) plus an ETag; responses `Vary` on `Accept, x-spree-currency, x-spree-locale, x-spree-channel`. List ETags fold in max `updated_at`, count, `expand`, `fields`, `q`, page, limit, currency, locale and channel.
+- **Guests** get `Cache-Control: public` (5 min, `stale-while-revalidate` on lists) plus an ETag; responses `Vary` on `Accept`, `Authorization` and the `X-Spree-Api-Key`, `-Country`, `-Currency`, `-Locale`, `-Channel` and (from 6.2) `-Company` headers. List ETags fold in max `updated_at`, count, `expand`, `fields`, `q`, page, limit, currency, locale, market and channel.
 - **Authenticated** customers get `private, no-store`.
 
 So a CDN in front of the API can cache guest catalog traffic — configure it to respect `Vary`/these headers, and keep the storefront sending the `x-spree-*` headers rather than query-string variants. For your own Store API controllers, call `cache_collection(collection)` / `cache_resource(resource)` in index/show actions (both return `false` after sending a 304). Cart, checkout and account endpoints must stay uncached.
@@ -86,7 +87,7 @@ So a CDN in front of the API can cache guest catalog traffic — configure it to
 
 ## Background jobs
 
-Spree jobs choose their queue from `Spree.queues` (defaults are all `:default`). Keys: `default`, `events`, `exports`, `images`, `imports`, `products`, `variants`, `categories`, `collections`, `stock_location_stock_levels`, `coupon_codes`, `themes`, `addresses`, `gift_cards`, `webhooks`, `payment_webhooks`, `api_keys`, `search`, `stock_reservations`, `tax_identifiers`, `data_requests`, `payouts`. Verify against `Spree.queues` in the installed `spree_core` (`lib/spree/core.rb`).
+Spree jobs choose their queue from `Spree.queues` (defaults are all `:default`). Keys: `default`, `events`, `exports`, `images`, `imports`, `products`, `variants`, `categories`, `collections`, `stock_location_stock_levels`, `coupon_codes`, `addresses`, `gift_cards`, `webhooks`, `payment_webhooks`, `api_keys`, `search`, `stock_reservations`, `tax_identifiers`, `data_requests`, `payouts`, `maintenance_tasks`, and from 6.2 `data_feeds` and `oauth`. Verify against `Spree.queues` in the installed `spree_core` (`lib/spree/core.rb`).
 
 ```ruby
 # server/config/initializers/spree.rb
@@ -102,17 +103,17 @@ Spree.queues.collections        = :spree_collections
 Spree.queues.payouts            = :spree_payouts
 ```
 
-Use the current key names — `Spree.queues.taxons=` and `stock_location_stock_items=` are deprecated, and assigning a key Spree doesn't read (e.g. `reports`) is silently ignored.
+Use the current key names — `taxons` and `stock_location_stock_items` are deprecated names (removed in 6.3), and assigning a key Spree doesn't read (e.g. `reports`) is silently ignored.
 
 ### Solid Queue tuning
 
-- `config/queue.yml` polls queues **in listed order** — put checkout/payment/stock-reservation work first, bulk catalog/import/image work later, keep the trailing `"*"`.
+- `config/queue.yml` polls queues **in listed order** — put checkout/payment/stock-reservation work first, bulk catalog/import/image work later. The template has no `"*"` catch-all: list every queue you use, or its jobs never run.
 - In combined mode, job threads share the Puma process and GVL with web requests: raising `JOB_THREADS` there trades API latency for throughput. Once jobs matter, split to a `bin/jobs` worker (`SOLID_QUEUE_IN_PUMA=false` on web) and scale with `JOB_THREADS`/`JOB_CONCURRENCY`/replicas.
-- For isolation, define several workers in `queue.yml` — e.g. one pool for `[spree_payment_webhooks, spree_events, spree_webhooks, mailers, default]` and another for `[spree_imports, spree_images, active_storage_transform, spree_search]`.
+- The template runs image resizing and analysis (`active_storage_transform`, `active_storage_analysis`) in a worker of its own, sized by `JOB_IMAGE_THREADS` (default 1). Isolate other heavy work the same way, e.g. a worker for `[spree_imports, spree_images, spree_search]`.
 - CSV imports cap themselves via `SPREE_IMPORT_JOB_CONCURRENCY` (default 75% of `JOB_THREADS`) so a large import can't occupy every thread.
-- DB pool must be ≥ `RAILS_MAX_THREADS + JOB_THREADS` (+ headroom).
+- DB pool must be ≥ `RAILS_MAX_THREADS + JOB_THREADS + JOB_IMAGE_THREADS` (+ headroom).
 - Watch backlog in Mission Control at `/jobs`.
-- **Sidekiq** is an option for very high volume — list every queue in `sidekiq.yml` with weights (no catch-all). See `spree-deployment`.
+- **Sidekiq** is an option for very high volume — list every queue in `sidekiq.yml` with weights. See `spree-deployment`.
 
 ### Event subscribers
 
@@ -129,7 +130,7 @@ The dashboard uses TanStack Query (default `staleTime` 60s, `retry: 1`, no refet
 ## Common mistakes
 
 - Iterating variants and calling `price_in` without preloading `prices`.
-- Calling an external tax/rate API without caching — it runs several times per cart write.
+- Calling an external tax/rate API without caching — it runs on every cart write.
 - Doing HTTP calls inside a transaction or a synchronous hook handler.
 - Leaving all `Spree.queues` on `:default` in a busy store — imports and image transforms delay payment webhooks and stock reservation expiry.
 - Serving guest catalog traffic without a CDN honoring `Vary`, or stripping the `x-spree-*` headers at the CDN.

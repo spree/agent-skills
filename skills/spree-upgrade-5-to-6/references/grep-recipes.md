@@ -26,7 +26,7 @@ grep -rnE "<pattern>" app config lib spec
 |---|---|---|
 | `finalize!` | Deprecated | `Spree.order_complete_workflow`; side effects → `order.placed` subscriber or `carts.complete.before_finalize` hook. Re-finalizing is a no-op |
 | `order.completed` (event name, webhooks, subscribers) | Deprecated alias until 6.5 | `order.placed` |
-| `OrderUpdater`, `CartUpdater`, `order.updater`, `update_with_updater!` | Deprecated shells | `recalculate_totals!` / `update_statuses!`; the seam is `Spree::Carts::RecalculateTotals` |
+| `OrderUpdater`, `CartUpdater`, `order.updater`, `update_with_updater!` | Deprecated shells | `recalculate_totals!` / `update_statuses!`; to change how totals are calculated, subclass `Spree::Carts::RecalculateTotals` |
 | `register_update_hook` | Deprecated, no longer runs at completion | workflow hook or event subscriber |
 | `line_item.order`, `payment.order`, `shipment.order` assumed present | Changed | `#owner` (cart **or** order; `cart_id` + `order_id`, exactly one set) |
 | Mutating an order after checkout through cart code | Changed | Completed carts are read-only; use order-side services (`Spree::Orders::Discounts::*`, `Orders::Fees::*`, `Orders::Update`) |
@@ -133,7 +133,7 @@ The deprecated order names in this table (not the removed adjustment API), plus 
 | `PermissionSets`, `permissions.assign`, `DefaultCustomer` | Removed | Role rows: `Spree::Role#permissions` = `%w[read_orders write_orders …]`; extensions: `Spree.permissions.register_scope(...)`; record-state rules → model or workflow `validate` hook; row-level limits → the controller's scoped query |
 | `ApiKey::SCOPES` | Removed | `Spree::ApiKey.known_scopes` |
 | storefront `can`/`cannot` rules (CanCanCan) | Not consulted by the Store API | Read limits: a controller `scope` override. Write vetoes: a workflow `validate` hook |
-| `PermittedAttributes`, `permitted_[a-z_]+_attributes`, `StrongParameters` | Removed | `Spree::Product.additional_permitted_attributes += [:brand_id]` (never `<<` — `FrozenError`); custom v3 controllers define `resource_permitted_attributes` |
+| `PermittedAttributes`, `permitted_[a-z_]+_attributes`, `StrongParameters` | Removed | `Spree::Product.additional_permitted_attributes += [:brand_id]` (never `<<` — `FrozenError`); custom v3 controllers declare `request_params` |
 | API v2 (`/api/v2/`, `Spree::Api::V2`, JSON:API clients) | Removed | API v3 (`/api/v3/store`, `/api/v3/admin`) + `@spree/sdk` / `@spree/admin-sdk` |
 | `Spree::Admin::`, `spree_admin`, `app/views/spree/admin`, admin decorators/partials | Removed | React dashboard plugins in `apps/dashboard` (see **spree-dashboard-plugins**) |
 | `spree_storefront`, `Spree::StorefrontController`, storefront theme code | Removed | Next.js storefront (`apps/storefront`) |

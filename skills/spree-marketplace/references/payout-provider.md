@@ -96,7 +96,7 @@ Rails.application.config.after_initialize do
 end
 ```
 
-Then set `preferred_payout_provider: 'MyApp::PayoutProvider'` on the store (Settings → Marketplace), and add the `payout_account` seller requirement.
+Then choose it under Settings → Marketplace, or send its short name (the `id` that `GET /api/v3/admin/payout_providers` returns) as `payout_provider` on the store, and add the `payout_account` seller requirement.
 
 ## Seller accounts
 

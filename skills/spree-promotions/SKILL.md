@@ -61,7 +61,7 @@ spree api get "/promotion_actions/calculators?type=create_adjustment"
 
 ### Built-in rules
 
-`currency`, `country`, `channel`, `market`, `item_total`, `product` (any/all/none), `category` (any/all/none from 6.1; children count; `Spree::Promotion::Rules::Taxon` is a deprecated alias), `collection` (6.1; any/all/none) — their `product_ids=` / `category_ids=` resolve prefixed or raw IDs through the promotion's store, so another store's record raises `RecordNotFound` (and fails validation); a custom rule that links records can reuse `ids_within_store(ids, promotion.store.products)` — `option_value`, `user`, `customer_group`, `first_order`, `user_logged_in`, `one_use_per_user`.
+`currency`, `country`, `channel`, `market`, `item_total`, `product` (any/all/none), `category` (any/all/none from 6.1; children count; `Spree::Promotion::Rules::Taxon` is a deprecated alias), `collection` (6.1; any/all/none), `tag` (6.1; product tags; any/all/none) — their `product_ids=` / `category_ids=` resolve prefixed or raw IDs through the promotion's store, so another store's record raises `RecordNotFound` (and fails validation); a custom rule that links records can reuse `ids_within_store(ids, promotion.store.products)` — `option_value`, `user`, `customer_group`, `first_order`, `user_logged_in`, `one_use_per_user`.
 
 **Excluding products (6.1).** A `product`, `category` or `collection` rule whose `match_policy` is `none` leaves only the excluded products at full price. The rest of the order is still discounted: item discounts skip the excluded lines, and a whole-order discount is taken from the other lines and shared among them only. The promotion is refused only when every product in the cart is excluded. Excluded products don't count towards an `item_total` rule's minimum or maximum. Before 6.1 one excluded product in the cart blocked the whole promotion; there is no rule for that any more.
 
@@ -189,7 +189,7 @@ Calculators return a **positive** amount; actions negate it.
 
 ## Registration (all in one place)
 
-Core reassigns these registries inside its own `after_initialize` — appending at the top level of an initializer or in `to_prepare` gets wiped. Always:
+Core assigns the action and calculator registries inside its own `after_initialize`, so anything appended earlier, at the top level of an initializer, is wiped. Always:
 
 ```ruby
 # config/initializers/spree.rb

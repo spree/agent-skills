@@ -69,8 +69,8 @@ Never `update!(status: 'fulfilled')`. Call the workflow through its DI key so ap
 | Confirm receipt | `fulfillment_mark_delivered_workflow` → `Fulfillments::MarkDelivered` (`fulfillment:, delivered_at: nil, notify_customer: true`; from 6.1 `notify_customer` decides whether the "order delivered" email is sent) | `validate`, `after_mark_delivered` |
 | Cancel | `fulfillment_cancel_workflow` → `Fulfillments::Cancel` | `validate`, `after_cancel` |
 | Manual/3PL fulfillment on a placed order | `fulfillment_create_workflow` → `Fulfillments::Create` | `validate`, `get_provider_data`, `after_create` |
-| Edit (tracking, rate, location) | `fulfillment_update_workflow` → `Fulfillments::Update` | |
-| Buy a label ahead of dispatch | `fulfillment_purchase_label_workflow` → `Fulfillments::PurchaseLabel` | |
+| Edit (tracking, rate, location) | `fulfillment_update_workflow` → `Fulfillments::Update` | `validate`, `after_update` |
+| Buy a label ahead of dispatch | `shipping_label_purchase_workflow` → `Spree::ShippingLabels::Purchase` (`owner:` a fulfillment or a return) | `validate`, `after_purchase` |
 | Carrier tracking update | `delivery_update_tracking_workflow` → `Deliveries::UpdateTracking` | `validate`, `after_update_tracking` |
 
 ```ruby
@@ -212,7 +212,7 @@ end
 
 - Store: `PATCH /api/v3/store/carts/:cart_id/fulfillments/:id` with `selected_delivery_rate_id`; rates are on `cart.fulfillments[].delivery_rates`.
 - The choice survives item changes. Every recalculation rebuilds the proposals (`rebuild_fulfillments!`), and the rebuild carries each stock location's selected rate over (same carrier service, else same method, else the estimator's default) and prices it for the new contents. Only a destination change (`Address::DESTINATION_FIELDS`: address lines, city, state, postal code, country) resets to the default rate; a phone or name edit keeps it. A placed order's delivery isn't re-priced by a rebuild.
-- Admin — permission keys: `read_/write_fulfillments` for the fulfillments endpoints (nested labels/deliveries sit under `*_orders`), `*_delivery_methods` for methods/rules, `*_package_types`, `*_settings` for zones and profiles. Endpoints: `…/orders/:order_id/fulfillments` (index/show/create/update) + member `fulfill` (`items: [{ item_id, quantity }]`, `tracking`, `tracking_carrier`, `notify_customer`, `force`), `mark_delivered` (`delivered_at`, `notify_customer`), `cancel`, `split`; nested `labels` (create/destroy, `download`, `refund`) and `deliveries` (CRUD, `mark_delivered`). Setup: `delivery_methods` (+ `calculators`, `rate_providers`, `fulfillment_providers`, nested `rules`), `delivery_method_rules/types`, `delivery_zones`, `delivery_profiles` (+ `kinds`, nested `origin_groups`), `package_types`, `tracking_carriers`.
+- Admin — permission keys: `read_/write_fulfillments` for the fulfillments endpoints (nested labels and deliveries too from 6.2; `*_orders` before), `*_delivery_methods` for methods/rules, `*_package_types`, `*_settings` for zones and profiles. Endpoints: `…/orders/:order_id/fulfillments` (index/show/create/update) + member `fulfill` (`items: [{ item_id, quantity }]`, `tracking`, `tracking_carrier`, `notify_customer`, `force`), `mark_delivered` (`delivered_at`, `notify_customer`), `cancel`, `split`; nested `labels` (create/destroy, `download`, `refund`) and `deliveries` (CRUD, `mark_delivered`). Setup: `delivery_methods` (+ `calculators`, `rate_providers`, `fulfillment_providers`, nested `rules`), `delivery_method_rules/types`, `delivery_zones`, `delivery_profiles` (+ `kinds`, nested `origin_groups`), `package_types`, `tracking_carriers`.
 - Admin SDK: `adminClient.orders.fulfillments.{list,fulfill,markDelivered,cancel,split}`, `.labels.*`, `.deliveries.*`.
 
 ## Events
@@ -232,7 +232,7 @@ end
 
 **Ships from the wrong warehouse**: storefront carts ignore routing rules (see above) — check the product's delivery profile origin groups, the channel's stock locations, and `StockLevel` presence at each location.
 
-**Tracking webhook does nothing**: the endpoint answers 200 for unknown tracking codes and `nil` events by design; 401 means signature verification failed; the integration must be active in the current store.
+**Tracking webhook does nothing**: the endpoint answers 200 for unknown tracking codes and `nil` events by design; 401 means signature verification failed; the integration must be active.
 
 ## Testing
 
